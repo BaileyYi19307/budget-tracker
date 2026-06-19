@@ -17,6 +17,10 @@ interface PlanningContextType {
 
 const PlanningContext = createContext<PlanningContextType | null>(null);
 
+function sumMonthlyAmounts(amounts: Record<number, number | "">) {
+  return Object.values(amounts).reduce<number>((s, v) => s + (Number(v) || 0), 0);
+}
+
 export function PlanningProvider({ children }: { children: React.ReactNode }) {
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [equipmentItems, setEquipmentItemsState] = useState<EquipmentItem[]>([]);
@@ -24,24 +28,15 @@ export function PlanningProvider({ children }: { children: React.ReactNode }) {
   const [shippingItems, setShippingItemsState] = useState<ShippingItem[]>([]);
 
   const equipmentTotal = useMemo(
-    () => equipmentItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitCost) || 0), 0),
+    () => equipmentItems.reduce((s, it) => s + sumMonthlyAmounts(it.monthlyAmounts), 0),
     [equipmentItems]
   );
   const travelTotal = useMemo(
-    () =>
-      travelItems.reduce(
-        (s, it) =>
-          s +
-          (Number(it.flight) || 0) +
-          (Number(it.hotel) || 0) +
-          (Number(it.car) || 0) +
-          (Number(it.perDiem) || 0),
-        0
-      ),
+    () => travelItems.reduce((s, it) => s + sumMonthlyAmounts(it.monthlyAmounts), 0),
     [travelItems]
   );
   const shippingTotal = useMemo(
-    () => shippingItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitCost) || 0), 0),
+    () => shippingItems.reduce((s, it) => s + sumMonthlyAmounts(it.monthlyAmounts), 0),
     [shippingItems]
   );
 

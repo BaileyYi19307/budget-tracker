@@ -14,22 +14,16 @@ export type EquipmentItem = {
   description: string;
   qty: number | "";
   unitCost: number | "";
-  orderMonth: string;
+  monthlyAmounts: Record<number, number | "">;
   notes: string;
 };
 
 export type TravelItem = {
   id: number;
   destination: string;
-  month: string;
-  duration: string;
   travelers: string;
   purpose: string;
-  flight: number | "";
-  hotel: number | "";
-  car: number | "";
-  perDiem: number | "";
-  requestedBy: string;
+  monthlyAmounts: Record<number, number | "">;
 };
 
 export type ShippingItem = {
@@ -37,7 +31,7 @@ export type ShippingItem = {
   description: string;
   qty: number | "";
   unitCost: number | "";
-  shipMonth: string;
+  monthlyAmounts: Record<number, number | "">;
   vendor: string;
   notes: string;
 };

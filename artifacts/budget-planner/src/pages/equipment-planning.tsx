@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams } from "wouter";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project, EquipmentItem } from "@/lib/types";
 import { usePlanning } from "@/contexts/planning-context";
+import { buildMonthList } from "@/lib/project-months";
 
 let nextId = 1000;
 
@@ -29,21 +30,38 @@ export default function EquipmentPlanningPage() {
       .catch(() => {});
   }, [project_id]);
 
+  const months = useMemo(() => buildMonthList(project), [project]);
+
   function updateItem<K extends keyof EquipmentItem>(id: number, key: K, value: EquipmentItem[K]) {
     setEquipmentItems(equipmentItems.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
+  }
+
+  function updateMonthAmount(id: number, month: number, raw: string) {
+    const value = raw === "" ? "" : Number(raw);
+    setEquipmentItems(
+      equipmentItems.map((it) =>
+        it.id === id ? { ...it, monthlyAmounts: { ...it.monthlyAmounts, [month]: value } } : it
+      )
+    );
   }
 
   function addRow() {
     const id = nextId++;
     setEquipmentItems([
       ...equipmentItems,
-      { id, description: "", qty: "", unitCost: "", orderMonth: "", notes: "" },
+      { id, description: "", qty: "", unitCost: "", monthlyAmounts: {}, notes: "" },
     ]);
   }
 
   function removeRow(id: number) {
     setEquipmentItems(equipmentItems.filter((it) => it.id !== id));
   }
+
+  const itemTotal = (item: EquipmentItem) =>
+    months.reduce((s, m) => s + (Number(item.monthlyAmounts[m]) || 0), 0);
+
+  const monthlyTotal = (m: number) =>
+    equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
 
   return (
     <ProjectLayout project={project}>
@@ -52,7 +70,7 @@ export default function EquipmentPlanningPage() {
           <div>
             <h2 className="text-xl font-bold text-slate-900">Equipment Planning</h2>
             <p className="text-sm text-slate-500 mt-1">
-              Track equipment items, quantities, and costs. This total feeds into Labour Planning.
+              Enter equipment costs by month. These totals feed directly into Labour Planning.
             </p>
           </div>
           <Button onClick={addRow} variant="outline" size="sm" className="gap-2" data-testid="button-add-equipment">
@@ -61,41 +79,70 @@ export default function EquipmentPlanningPage() {
           </Button>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="table-equipment">
+            <table className="text-sm border-collapse" style={{ minWidth: "100%" }}>
+              <colgroup>
+                <col style={{ minWidth: "180px" }} />
+                <col style={{ width: "80px" }} />
+                <col style={{ width: "100px" }} />
+                {months.map((m) => <col key={m} style={{ width: "96px" }} />)}
+                <col style={{ width: "110px" }} />
+                <col style={{ minWidth: "140px" }} />
+                <col style={{ width: "40px" }} />
+              </colgroup>
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wider">
-                  <th className="px-4 py-3 text-left font-semibold">Item / Description</th>
-                  <th className="px-4 py-3 text-center font-semibold w-24">Est. Qty</th>
-                  <th className="px-4 py-3 text-center font-semibold w-32">Est. Unit ($)</th>
-                  <th className="px-4 py-3 text-right font-semibold w-32">Est. Total</th>
-                  <th className="px-4 py-3 text-center font-semibold w-28">Order Month</th>
-                  <th className="px-4 py-3 text-left font-semibold">Notes</th>
-                  <th className="px-4 py-3 w-10"></th>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  <th className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                    Item / Description
+                  </th>
+                  <th className="px-2 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Qty
+                  </th>
+                  <th className="px-2 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Unit ($)
+                  </th>
+                  {months.map((m) => (
+                    <th
+                      key={m}
+                      className="px-2 py-3 text-center text-xs font-semibold text-primary uppercase tracking-wider bg-primary/5"
+                    >
+                      Month {m}
+                    </th>
+                  ))}
+                  <th className="px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Total
+                  </th>
+                  <th className="px-2 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Notes
+                  </th>
+                  <th className="px-2 py-3 w-10" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {equipmentItems.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-6 py-10 text-center text-slate-400 text-sm">
+                    <td
+                      colSpan={5 + months.length}
+                      className="px-6 py-10 text-center text-slate-400 text-sm"
+                    >
                       No equipment items yet. Click "Add Item" to get started.
                     </td>
                   </tr>
                 )}
                 {equipmentItems.map((item) => {
-                  const rowTotal = (Number(item.qty) || 0) * (Number(item.unitCost) || 0);
+                  const total = itemTotal(item);
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/50 group" data-testid={`row-equipment-${item.id}`}>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 sticky left-0 bg-white group-hover:bg-slate-50/50 z-10 border-r border-slate-100">
                         <Input
                           value={item.description}
                           onChange={(e) => updateItem(item.id, "description", e.target.value)}
                           placeholder="e.g. Data Acquisition System"
-                          className="h-8 border-slate-200"
+                          className="h-8 border-slate-200 text-sm"
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-2">
                         <Input
                           type="number"
                           min="0"
@@ -103,11 +150,11 @@ export default function EquipmentPlanningPage() {
                           onChange={(e) =>
                             updateItem(item.id, "qty", e.target.value === "" ? "" : Number(e.target.value))
                           }
-                          className="h-8 text-center font-mono border-slate-200"
+                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
                           placeholder="1"
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-2">
                         <Input
                           type="number"
                           min="0"
@@ -115,35 +162,39 @@ export default function EquipmentPlanningPage() {
                           onChange={(e) =>
                             updateItem(item.id, "unitCost", e.target.value === "" ? "" : Number(e.target.value))
                           }
-                          className="h-8 text-center font-mono border-slate-200"
+                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
                           placeholder="0"
                         />
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-medium text-slate-900">
-                        {rowTotal > 0 ? fmt(rowTotal) : "—"}
+                      {months.map((m) => (
+                        <td key={m} className="px-1.5 py-2 bg-primary/[0.02]">
+                          <Input
+                            type="number"
+                            min="0"
+                            value={item.monthlyAmounts[m] === undefined || item.monthlyAmounts[m] === "" ? "" : item.monthlyAmounts[m]}
+                            onChange={(e) => updateMonthAmount(item.id, m, e.target.value)}
+                            className="h-8 text-center font-mono border-slate-200 text-sm w-full focus:border-primary"
+                            placeholder="—"
+                          />
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                        {total > 0 ? fmt(total) : <span className="text-slate-300">—</span>}
                       </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          value={item.orderMonth}
-                          onChange={(e) => updateItem(item.id, "orderMonth", e.target.value)}
-                          placeholder="Month 1"
-                          className="h-8 text-center border-slate-200"
-                        />
-                      </td>
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-2">
                         <Input
                           value={item.notes}
                           onChange={(e) => updateItem(item.id, "notes", e.target.value)}
-                          placeholder="Optional notes"
-                          className="h-8 border-slate-200"
+                          placeholder="Notes"
+                          className="h-8 border-slate-200 text-sm"
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="px-1 py-2">
                         <button
                           onClick={() => removeRow(item.id)}
                           className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-500 transition-all p-1 rounded"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </td>
                     </tr>
@@ -151,17 +202,23 @@ export default function EquipmentPlanningPage() {
                 })}
               </tbody>
               <tfoot>
-                <tr className="bg-slate-50 border-t-2 border-slate-200">
-                  <td colSpan={3} className="px-4 py-3 font-semibold text-slate-700 text-sm">
-                    Total Equipment
+                <tr className="border-t-2 border-slate-300 bg-slate-50">
+                  <td className="px-3 py-3 font-semibold text-slate-700 text-sm sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                    Monthly Total
                   </td>
-                  <td
-                    className="px-4 py-3 text-right font-mono font-bold text-slate-900"
-                    data-testid="text-equipment-total"
-                  >
+                  <td colSpan={2} />
+                  {months.map((m) => {
+                    const mt = monthlyTotal(m);
+                    return (
+                      <td key={m} className="px-2 py-3 text-center font-mono font-semibold text-slate-900 text-sm bg-primary/[0.04]">
+                        {mt > 0 ? fmt(mt) : <span className="text-slate-300">—</span>}
+                      </td>
+                    );
+                  })}
+                  <td className="px-3 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap" data-testid="text-equipment-total">
                     {fmt(equipmentTotal)}
                   </td>
-                  <td colSpan={3} />
+                  <td colSpan={2} />
                 </tr>
               </tfoot>
             </table>
