@@ -1,15 +1,15 @@
 import { useEffect, useState, useMemo } from "react";
-import { useParams } from "wouter";
-import { SplitSquareHorizontal, CheckCircle2, AlertCircle } from "lucide-react";
+import { useParams, useLocation } from "wouter";
+import { SplitSquareHorizontal, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
+import { usePlanning } from "@/contexts/planning-context";
 
 type ResearcherRow = { id: number; monthHours: number[] };
 
@@ -24,7 +24,13 @@ const fmt = (val: number) =>
 
 export default function LabourPlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
+  const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
+  const { equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -40,10 +46,9 @@ export default function LabourPlanningPage() {
   }, [project]);
 
   const totalFunding = project?.total_funding ?? 0;
+  const incrementalSpend = equipmentTotal + travelTotal + shippingTotal;
+  const laborBudgetAvailable = totalFunding - incrementalSpend;
 
-  const [shippingCost, setShippingCost] = useState(0);
-  const [travelCost, setTravelCost] = useState(0);
-  const [equipmentCost, setEquipmentCost] = useState(0);
   const [numResearchers, setNumResearchers] = useState(2);
   const [researcherRate, setResearcherRate] = useState(130);
   const [researcherRows, setResearcherRows] = useState<ResearcherRow[]>([
@@ -71,13 +76,10 @@ export default function LabourPlanningPage() {
     });
   }, [numResearchers, projectDuration]);
 
-  const incrementalSpend = shippingCost + travelCost + equipmentCost;
-  const laborBudgetAvailable = totalFunding - incrementalSpend;
-
-  const totalLaborCost = researcherRows.reduce((acc, row) => {
-    return acc + row.monthHours.reduce((s, h) => s + h, 0) * researcherRate;
-  }, 0);
-
+  const totalLaborCost = researcherRows.reduce(
+    (acc, row) => acc + row.monthHours.reduce((s, h) => s + h, 0) * researcherRate,
+    0
+  );
   const variance = laborBudgetAvailable - totalLaborCost;
 
   function handleSplitEvenly() {
@@ -91,16 +93,17 @@ export default function LabourPlanningPage() {
 
   function handleCellChange(rowIndex: number, monthIndex: number, val: string) {
     const value = isNaN(parseFloat(val)) ? 0 : parseFloat(val);
-    setResearcherRows((prev) => {
-      const next = prev.map((r, i) => {
+    setResearcherRows((prev) =>
+      prev.map((r, i) => {
         if (i !== rowIndex) return r;
         const h = [...r.monthHours];
         h[monthIndex] = value;
         return { ...r, monthHours: h };
-      });
-      return next;
-    });
+      })
+    );
   }
+
+  const hasIncrementalData = incrementalSpend > 0;
 
   return (
     <ProjectLayout project={project}>
@@ -108,65 +111,84 @@ export default function LabourPlanningPage() {
         <div>
           <h2 className="text-xl font-bold text-slate-900">Labour Planning</h2>
           <p className="text-sm text-slate-500 mt-1">
-            Allocate researcher hours across the project timeline and track budget variance.
+            Allocate researcher hours and track budget variance against the available labor budget.
           </p>
         </div>
+
+        {!hasIncrementalData && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+            <div className="mt-0.5 text-amber-500">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-medium text-amber-900">
+                No incremental costs recorded yet.
+              </p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                Complete Equipment, Travel, and Shipping planning first so your labor budget reflects actual available funds.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 text-amber-800 hover:bg-amber-100 gap-1.5 text-xs"
+                  onClick={() => setLocation(`/projects/${project_id}/equipment-planning`)}
+                >
+                  Equipment Planning <ArrowRight className="w-3 h-3" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 text-amber-800 hover:bg-amber-100 gap-1.5 text-xs"
+                  onClick={() => setLocation(`/projects/${project_id}/travel-planning`)}
+                >
+                  Travel Planning <ArrowRight className="w-3 h-3" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 text-amber-800 hover:bg-amber-100 gap-1.5 text-xs"
+                  onClick={() => setLocation(`/projects/${project_id}/shipping-planning`)}
+                >
+                  Shipping Planning <ArrowRight className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card className="shadow-sm border-slate-200">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base font-semibold flex items-center justify-between">
-                Incremental Costs
-                <Badge variant="secondary" className="font-mono text-xs">{fmt(totalFunding)} Total Funding</Badge>
-              </CardTitle>
+              <CardTitle className="text-base font-semibold">Incremental Costs (from planning)</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="shipping" className="text-xs text-slate-500">Shipping ($)</Label>
-                  <Input
-                    id="shipping"
-                    type="number"
-                    min="0"
-                    value={shippingCost || ""}
-                    onChange={(e) => setShippingCost(Number(e.target.value))}
-                    className="font-mono text-sm"
-                    data-testid="input-shipping"
-                  />
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm px-1">
+                  <span className="text-slate-500">Equipment</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(equipmentTotal)}</span>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="travel" className="text-xs text-slate-500">Travel ($)</Label>
-                  <Input
-                    id="travel"
-                    type="number"
-                    min="0"
-                    value={travelCost || ""}
-                    onChange={(e) => setTravelCost(Number(e.target.value))}
-                    className="font-mono text-sm"
-                    data-testid="input-travel"
-                  />
+                <div className="flex justify-between items-center text-sm px-1">
+                  <span className="text-slate-500">Travel</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(travelTotal)}</span>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="equipment" className="text-xs text-slate-500">Equipment ($)</Label>
-                  <Input
-                    id="equipment"
-                    type="number"
-                    min="0"
-                    value={equipmentCost || ""}
-                    onChange={(e) => setEquipmentCost(Number(e.target.value))}
-                    className="font-mono text-sm"
-                    data-testid="input-equipment"
-                  />
+                <div className="flex justify-between items-center text-sm px-1">
+                  <span className="text-slate-500">Shipping</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(shippingTotal)}</span>
                 </div>
               </div>
-              <div className="bg-slate-50 p-3 rounded-md border border-slate-100 flex justify-between text-sm">
-                <span className="text-slate-600 font-medium">Incremental Spend</span>
+              <Separator />
+              <div className="flex justify-between items-center text-sm px-1">
+                <span className="text-slate-600 font-medium">Total Incremental Spend</span>
                 <span className="font-mono font-semibold">{fmt(incrementalSpend)}</span>
               </div>
-              <div className="bg-primary/5 p-3 rounded-md border border-primary/20 flex justify-between text-sm">
-                <span className="text-slate-700 font-semibold">Labor Budget Available</span>
-                <span className="font-mono font-bold text-primary">{fmt(laborBudgetAvailable)}</span>
+              <div className="bg-primary/5 p-3 rounded-md border border-primary/20 flex justify-between items-center">
+                <span className="text-sm font-semibold text-slate-700">Labor Budget Available</span>
+                <span className="font-mono font-bold text-primary text-base">{fmt(laborBudgetAvailable)}</span>
               </div>
+              <p className="text-xs text-slate-400 px-1">
+                Total Funding ({fmt(totalFunding)}) − Incremental Spend
+              </p>
             </CardContent>
           </Card>
 
@@ -256,7 +278,9 @@ export default function LabourPlanningPage() {
                           />
                         </TableCell>
                       ))}
-                      <TableCell className="text-right font-mono font-medium">{parseFloat(totalHours.toFixed(2))}</TableCell>
+                      <TableCell className="text-right font-mono font-medium">
+                        {parseFloat(totalHours.toFixed(2))}
+                      </TableCell>
                       <TableCell className="text-right font-mono font-medium group-hover:text-primary transition-colors">
                         {fmt(laborCost)}
                       </TableCell>
@@ -289,7 +313,8 @@ export default function LabourPlanningPage() {
                       className={`font-mono font-bold text-lg ${variance >= 0 ? "text-emerald-600" : "text-rose-600"}`}
                       data-testid="text-variance"
                     >
-                      {variance > 0 ? "+" : ""}{fmt(variance)}
+                      {variance > 0 ? "+" : ""}
+                      {fmt(variance)}
                     </span>
                   </div>
                 </div>
@@ -317,7 +342,8 @@ export default function LabourPlanningPage() {
                       <AlertCircle className="w-8 h-8" />
                       <p className="font-medium">You are {fmt(Math.abs(variance))} over the available labor budget.</p>
                       <p className="text-sm opacity-90">
-                        At {fmt(researcherRate)}/hour, approximately {Math.ceil(Math.abs(variance) / researcherRate)} hours need to be removed.
+                        At {fmt(researcherRate)}/hour, approximately{" "}
+                        {Math.ceil(Math.abs(variance) / researcherRate)} hours need to be removed.
                       </p>
                     </div>
                   )}
