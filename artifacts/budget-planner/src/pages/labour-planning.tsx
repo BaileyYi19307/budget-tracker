@@ -10,6 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
 import { usePlanning } from "@/contexts/planning-context";
+import * as XLSX from "xlsx";
+
 
 type ResearcherRow = { id: number; monthHours: number[] };
 
@@ -23,6 +25,8 @@ export default function LabourPlanningPage() {
   const { equipmentItems, travelItems, shippingItems, equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
 
   function handleDownload() {
+
+    
     // TODO: implement Excel export using a library like SheetJS (xlsx)
     //
     // All data available here:
