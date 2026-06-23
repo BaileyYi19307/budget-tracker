@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useLocation } from "wouter";
-import { ClipboardList, Wrench, Plane, Package, Users, ArrowRight } from "lucide-react";
+import { ClipboardList, Wrench, Plane, Package, Users, ArrowRight, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
@@ -20,7 +21,34 @@ export default function ProjectDashboardPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentTotal, travelTotal, shippingTotal } = usePlanning();
+  const { equipmentItems, travelItems, shippingItems, equipmentTotal, travelTotal, shippingTotal } = usePlanning();
+
+  function handleDownload() {
+    // TODO: implement Excel export
+    // See comment block below for how to access all monthly data
+    //
+    // Equipment — equipmentItems: EquipmentItem[]
+    //   each item: { description, qty, unitCost, monthlyAmounts: Record<number, number|""> }
+    //   e.g. equipmentItems[0].monthlyAmounts[1] = cost in month 1
+    //
+    // Travel — travelItems: TravelItem[]
+    //   each item: { destination, travelers, purpose, monthlyAmounts: Record<number, number|""> }
+    //
+    // Shipping — shippingItems: ShippingItem[]
+    //   each item: { destination, monthlyAmounts: Record<number, number|""> }
+    //
+    // Labour — not yet in context; lives as local state in labour-planning.tsx
+    //   researcherRows: { id: number; monthHours: number[] }[]
+    //   researcherRate: number
+    //   monthly labour cost for row i, month m = researcherRows[i].monthHours[m] * researcherRate
+    //   To include labour in the export, lift researcherRows + researcherRate into PlanningContext
+    //
+    // Totals (already computed):
+    //   equipmentTotal, travelTotal, shippingTotal  — from usePlanning()
+    //   incrementalSpend = equipmentTotal + travelTotal + shippingTotal
+    //   netFunding = (project?.total_funding ?? 0) - incrementalSpend
+    alert("Export not yet implemented");
+  }
 
   useEffect(() => {
     if (!project_id) return;
@@ -78,11 +106,17 @@ export default function ProjectDashboardPage() {
             <h1 className="text-2xl font-bold text-slate-900">{project?.name ?? "Loading…"}</h1>
             <p className="text-sm text-slate-500 mt-1">Project overview and planning workflow</p>
           </div>
-          {project && (
-            <Badge variant={statusVariant(project.project_status)} className="mt-1">
-              {project.project_status}
-            </Badge>
-          )}
+          <div className="flex items-center gap-3 mt-1">
+            {project && (
+              <Badge variant={statusVariant(project.project_status)}>
+                {project.project_status}
+              </Badge>
+            )}
+            <Button variant="outline" size="sm" className="gap-2" onClick={handleDownload}>
+              <Download className="w-4 h-4" />
+              Download Excel
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
