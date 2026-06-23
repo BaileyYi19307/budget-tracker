@@ -25,45 +25,94 @@ export default function LabourPlanningPage() {
   const { equipmentItems, travelItems, shippingItems, equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
 
   function handleDownload() {
+    const months = Array.from({ length: projectDuration }, (_, i) => i + 1);
 
-    
-    // TODO: implement Excel export using a library like SheetJS (xlsx)
-    //
-    // All data available here:
-    //
-    // ── Equipment ───────────────────────────────────────────────────
-    // equipmentItems: EquipmentItem[]
-    //   .description, .qty, .unitCost
-    //   .monthlyAmounts: Record<number, number | "">
-    //      equipmentItems[i].monthlyAmounts[1]  → cost in Month 1
-    //      equipmentItems[i].monthlyAmounts[2]  → cost in Month 2  … etc.
-    //
-    // ── Travel ──────────────────────────────────────────────────────
-    // travelItems: TravelItem[]
-    //   .destination, .travelers, .purpose
-    //   .monthlyAmounts: Record<number, number | "">
-    //
-    // ── Shipping ────────────────────────────────────────────────────
-    // shippingItems: ShippingItem[]
-    //   .destination
-    //   .monthlyAmounts: Record<number, number | "">
-    //
-    // ── Labour ──────────────────────────────────────────────────────
-    // researcherRows: { id: number; monthHours: number[] }[]
-    //   .monthHours[m]  → hours in month m  (0-indexed, so month 1 = monthHours[0])
-    // researcherRate: number  → $/hr
-    //   monthly cost = researcherRows[i].monthHours[m] * researcherRate
-    //
-    // ── Monthly totals across all categories ────────────────────────
-    // const months = Array.from({ length: projectDuration }, (_, i) => i + 1);
-    // months.map(m => ({
-    //   month: m,
-    //   equipment: equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0),
-    //   travel:    travelItems.reduce((s, it)    => s + (Number(it.monthlyAmounts[m]) || 0), 0),
-    //   shipping:  shippingItems.reduce((s, it)  => s + (Number(it.monthlyAmounts[m]) || 0), 0),
-    //   labour:    researcherRows.reduce((s, r)  => s + (r.monthHours[m - 1] || 0), 0) * researcherRate,
-    // }))
-    alert("Export not yet implemented");
+    // Helper: build a row with a label and per-month values
+    const makeRow = (
+      label: string,
+      monthValues: Partial<Record<number, number | string>>
+    ): Record<string, string | number> => {
+      const row: Record<string, string | number> = { "Cost Item": label };
+      months.forEach((m) => { row[`Month ${m}`] = monthValues[m] ?? ""; });
+      return row;
+    };
+
+    const blank = (): Record<string, string | number> => ({ "Cost Item": "" });
+
+    const rows: Record<string, string | number>[] = [];
+
+    // ── Existing Labor ─────────────────────────────────────────────
+    rows.push({ "Cost Item": "Existing Labor" });
+
+    const laborMonthlyTotals = months.map((m) =>
+      researcherRows.reduce((s, r) => s + (r.monthHours[m - 1] || 0) * researcherRate, 0)
+    );
+
+    rows.push(makeRow("Researchers", Object.fromEntries(months.map((m, i) => [m, laborMonthlyTotals[i]]))));
+
+    for (let i = 0; i < numResearchers; i++) {
+      rows.push(makeRow(
+        String(researcherRows[i].id),
+        Object.fromEntries(months.map((m, idx) => [m, researcherRows[i].monthHours[idx] || ""]))
+      ));
+    }
+
+    rows.push(blank());
+    rows.push({ "Cost Item": "Existing Interns" });
+    rows.push(blank());
+
+    // ── Incremental Spend ──────────────────────────────────────────
+    rows.push({ "Cost Item": "Incremental Spend" });
+
+    // Travel
+    const travelMonthlyTotals = months.map((m) =>
+      travelItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0)
+    );
+    rows.push(makeRow("Travel Cost", Object.fromEntries(months.map((m, i) => [m, travelMonthlyTotals[i]]))));
+    travelItems.forEach((it) => {
+      rows.push(makeRow(it.destination, it.monthlyAmounts as Partial<Record<number, number | string>>));
+    });
+    rows.push(blank());
+
+    // Shipping
+    const shippingMonthlyTotals = months.map((m) =>
+      shippingItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0)
+    );
+    rows.push(makeRow("Shipping Cost", Object.fromEntries(months.map((m, i) => [m, shippingMonthlyTotals[i]]))));
+    shippingItems.forEach((it) => {
+      rows.push(makeRow(it.destination, it.monthlyAmounts as Partial<Record<number, number | string>>));
+    });
+    rows.push(blank());
+
+    // Equipment
+    const equipmentMonthlyTotals = months.map((m) =>
+      equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0)
+    );
+    rows.push(makeRow("Equipment & Supply Purchase Cost", Object.fromEntries(months.map((m, i) => [m, equipmentMonthlyTotals[i]]))));
+    equipmentItems.forEach((it) => {
+      rows.push(makeRow(it.description, it.monthlyAmounts as Partial<Record<number, number | string>>));
+    });
+    rows.push(blank());
+
+    rows.push({ "Cost Item": "New Labor" });
+    rows.push(blank());
+
+    // ── Summary rows ───────────────────────────────────────────────
+    const incrementalMonthlyTotals = months.map((_, i) =>
+      travelMonthlyTotals[i] + shippingMonthlyTotals[i] + equipmentMonthlyTotals[i]
+    );
+    const netMonthlyTotals = months.map((_, i) =>
+      laborMonthlyTotals[i] - incrementalMonthlyTotals[i]
+    );
+
+    rows.push(makeRow("Total Labor",       Object.fromEntries(months.map((m, i) => [m, laborMonthlyTotals[i]]))));
+    rows.push(makeRow("Total Incremental", Object.fromEntries(months.map((m, i) => [m, incrementalMonthlyTotals[i]]))));
+    rows.push(makeRow("Net Funding",       Object.fromEntries(months.map((m, i) => [m, netMonthlyTotals[i]]))));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Budget");
+    XLSX.writeFile(workbook, `${project?.name ?? "budget"}.xlsx`);
   }
 
   useEffect(() => {
