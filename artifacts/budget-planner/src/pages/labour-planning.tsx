@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useLocation } from "wouter";
-import { SplitSquareHorizontal, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
+import { SplitSquareHorizontal, CheckCircle2, AlertCircle, ArrowRight, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +20,47 @@ export default function LabourPlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
+  const { equipmentItems, travelItems, shippingItems, equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
+
+  function handleDownload() {
+    // TODO: implement Excel export using a library like SheetJS (xlsx)
+    //
+    // All data available here:
+    //
+    // ── Equipment ───────────────────────────────────────────────────
+    // equipmentItems: EquipmentItem[]
+    //   .description, .qty, .unitCost
+    //   .monthlyAmounts: Record<number, number | "">
+    //      equipmentItems[i].monthlyAmounts[1]  → cost in Month 1
+    //      equipmentItems[i].monthlyAmounts[2]  → cost in Month 2  … etc.
+    //
+    // ── Travel ──────────────────────────────────────────────────────
+    // travelItems: TravelItem[]
+    //   .destination, .travelers, .purpose
+    //   .monthlyAmounts: Record<number, number | "">
+    //
+    // ── Shipping ────────────────────────────────────────────────────
+    // shippingItems: ShippingItem[]
+    //   .destination
+    //   .monthlyAmounts: Record<number, number | "">
+    //
+    // ── Labour ──────────────────────────────────────────────────────
+    // researcherRows: { id: number; monthHours: number[] }[]
+    //   .monthHours[m]  → hours in month m  (0-indexed, so month 1 = monthHours[0])
+    // researcherRate: number  → $/hr
+    //   monthly cost = researcherRows[i].monthHours[m] * researcherRate
+    //
+    // ── Monthly totals across all categories ────────────────────────
+    // const months = Array.from({ length: projectDuration }, (_, i) => i + 1);
+    // months.map(m => ({
+    //   month: m,
+    //   equipment: equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0),
+    //   travel:    travelItems.reduce((s, it)    => s + (Number(it.monthlyAmounts[m]) || 0), 0),
+    //   shipping:  shippingItems.reduce((s, it)  => s + (Number(it.monthlyAmounts[m]) || 0), 0),
+    //   labour:    researcherRows.reduce((s, r)  => s + (r.monthHours[m - 1] || 0), 0) * researcherRate,
+    // }))
+    alert("Export not yet implemented");
+  }
 
   useEffect(() => {
     if (project_id) initializeForProject(project_id);
@@ -101,11 +141,17 @@ export default function LabourPlanningPage() {
   return (
     <ProjectLayout project={project}>
       <div className="space-y-6">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Labour Planning</h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Allocate researcher hours and track budget variance against the available labor budget.
-          </p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Labour Planning</h2>
+            <p className="text-sm text-slate-500 mt-1">
+              Allocate researcher hours and track budget variance against the available labor budget.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" className="gap-2 mt-1" onClick={handleDownload}>
+            <Download className="w-4 h-4" />
+            Download Excel
+          </Button>
         </div>
 
         {!hasIncrementalData && (
