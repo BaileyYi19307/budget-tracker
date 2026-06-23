@@ -85,7 +85,7 @@ export default function LabourPlanningPage() {
   function handleSplitEvenly() {
     if (!numResearchers || !projectDuration || !researcherRate) return;
     const hoursPerResearcher = laborBudgetAvailable / numResearchers / researcherRate;
-    const hoursPerMonth = parseFloat((hoursPerResearcher / projectDuration).toFixed(2));
+    const hoursPerMonth = Math.ceil(hoursPerResearcher / projectDuration);
     setResearcherRows((prev) =>
       prev.map((row) => ({ ...row, monthHours: Array(projectDuration).fill(hoursPerMonth) }))
     );
@@ -279,7 +279,7 @@ export default function LabourPlanningPage() {
                         </TableCell>
                       ))}
                       <TableCell className="text-right font-mono font-medium">
-                        {parseFloat(totalHours.toFixed(2))}
+                        {totalHours}
                       </TableCell>
                       <TableCell className="text-right font-mono font-medium group-hover:text-primary transition-colors">
                         {fmt(laborCost)}
