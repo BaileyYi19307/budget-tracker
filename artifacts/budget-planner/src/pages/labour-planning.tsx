@@ -269,11 +269,12 @@ export default function LabourPlanningPage() {
                         <TableCell key={mi} className="p-2">
                           <Input
                             type="number"
+                            step="1"
                             min="0"
                             className="h-8 text-center font-mono w-full min-w-[80px]"
                             value={hours === 0 ? "" : hours}
                             placeholder="0"
-                            onChange={(e) => handleCellChange(rowIndex, mi, e.target.value)}
+                            onChange={(e) => handleCellChange(rowIndex, mi, String(Math.ceil(Number(e.target.value))))}
                             data-testid={`input-hours-${row.id}-month-${mi + 1}`}
                           />
                         </TableCell>
