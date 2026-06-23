@@ -28,10 +28,6 @@ export type TravelItem = {
 
 export type ShippingItem = {
   id: number;
-  description: string;
-  qty: number | "";
-  unitCost: number | "";
+  destination: string;
   monthlyAmounts: Record<number, number | "">;
-  vendor: string;
-  notes: string;
 };

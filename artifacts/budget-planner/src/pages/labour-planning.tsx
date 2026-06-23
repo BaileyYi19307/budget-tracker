@@ -16,7 +16,7 @@ type ResearcherRow = { id: number; monthHours: number[] };
 function getProjectMonthCount(startDate: string, endDate: string): number {
   const [sy, sm] = startDate.split("-").map(Number);
   const [ey, em] = endDate.split("-").map(Number);
-  return (ey - sy) * 12 + (em - sm) + 1;
+  return (ey - sy) * 12 + (em - sm) + 1; 
 }
 
 const fmt = (val: number) =>

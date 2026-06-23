@@ -32,8 +32,8 @@ export default function ShippingPlanningPage() {
 
   const months = useMemo(() => buildMonthList(project), [project]);
 
-  function updateItem<K extends keyof ShippingItem>(id: number, key: K, value: ShippingItem[K]) {
-    setShippingItems(shippingItems.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
+  function updateDestination(id: number, value: string) {
+    setShippingItems(shippingItems.map((it) => (it.id === id ? { ...it, destination: value } : it)));
   }
 
   function updateMonthAmount(id: number, month: number, raw: string) {
@@ -47,10 +47,7 @@ export default function ShippingPlanningPage() {
 
   function addRow() {
     const id = nextId++;
-    setShippingItems([
-      ...shippingItems,
-      { id, description: "", qty: "", unitCost: "", monthlyAmounts: {}, vendor: "", notes: "" },
-    ]);
+    setShippingItems([...shippingItems, { id, destination: "", monthlyAmounts: {} }]);
   }
 
   function removeRow(id: number) {
@@ -70,12 +67,12 @@ export default function ShippingPlanningPage() {
           <div>
             <h2 className="text-xl font-bold text-slate-900">Shipping Planning</h2>
             <p className="text-sm text-slate-500 mt-1">
-              Enter shipping costs by month. These totals feed directly into Labour Planning.
+              Enter shipping costs by destination and month. These totals feed directly into Labour Planning.
             </p>
           </div>
           <Button onClick={addRow} variant="outline" size="sm" className="gap-2" data-testid="button-add-shipping">
             <Plus className="w-4 h-4" />
-            Add Item
+            Add Destination
           </Button>
         </div>
 
@@ -83,28 +80,15 @@ export default function ShippingPlanningPage() {
           <div className="overflow-x-auto">
             <table className="text-sm border-collapse" style={{ minWidth: "100%" }}>
               <colgroup>
-                <col style={{ minWidth: "180px" }} />
-                <col style={{ width: "80px" }} />
-                <col style={{ width: "100px" }} />
-                <col style={{ minWidth: "130px" }} />
+                <col style={{ minWidth: "200px" }} />
                 {months.map((m) => <col key={m} style={{ width: "96px" }} />)}
                 <col style={{ width: "110px" }} />
-                <col style={{ minWidth: "140px" }} />
                 <col style={{ width: "40px" }} />
               </colgroup>
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
                   <th className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
-                    Item / Description
-                  </th>
-                  <th className="px-2 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Qty
-                  </th>
-                  <th className="px-2 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Unit ($)
-                  </th>
-                  <th className="px-2 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Vendor
+                    Destination
                   </th>
                   {months.map((m) => (
                     <th
@@ -117,9 +101,6 @@ export default function ShippingPlanningPage() {
                   <th className="px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Total
                   </th>
-                  <th className="px-2 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Notes
-                  </th>
                   <th className="px-2 py-3 w-10" />
                 </tr>
               </thead>
@@ -127,10 +108,10 @@ export default function ShippingPlanningPage() {
                 {shippingItems.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6 + months.length}
+                      colSpan={2 + months.length}
                       className="px-6 py-10 text-center text-slate-400 text-sm"
                     >
-                      No shipping items yet. Click "Add Item" to get started.
+                      No shipping destinations yet. Click "Add Destination" to get started.
                     </td>
                   </tr>
                 )}
@@ -140,41 +121,9 @@ export default function ShippingPlanningPage() {
                     <tr key={item.id} className="hover:bg-slate-50/50 group" data-testid={`row-shipping-${item.id}`}>
                       <td className="px-3 py-2 sticky left-0 bg-white group-hover:bg-slate-50/50 z-10 border-r border-slate-100">
                         <Input
-                          value={item.description}
-                          onChange={(e) => updateItem(item.id, "description", e.target.value)}
-                          placeholder="e.g. Sample containers"
-                          className="h-8 border-slate-200 text-sm"
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <Input
-                          type="number"
-                          min="0"
-                          value={item.qty === "" ? "" : item.qty}
-                          onChange={(e) =>
-                            updateItem(item.id, "qty", e.target.value === "" ? "" : Number(e.target.value))
-                          }
-                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
-                          placeholder="1"
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <Input
-                          type="number"
-                          min="0"
-                          value={item.unitCost === "" ? "" : item.unitCost}
-                          onChange={(e) =>
-                            updateItem(item.id, "unitCost", e.target.value === "" ? "" : Number(e.target.value))
-                          }
-                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
-                          placeholder="0"
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <Input
-                          value={item.vendor}
-                          onChange={(e) => updateItem(item.id, "vendor", e.target.value)}
-                          placeholder="Vendor"
+                          value={item.destination}
+                          onChange={(e) => updateDestination(item.id, e.target.value)}
+                          placeholder="e.g. Test Site, Dallas TX"
                           className="h-8 border-slate-200 text-sm"
                         />
                       </td>
@@ -193,14 +142,6 @@ export default function ShippingPlanningPage() {
                       <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
                         {total > 0 ? fmt(total) : <span className="text-slate-300">—</span>}
                       </td>
-                      <td className="px-2 py-2">
-                        <Input
-                          value={item.notes}
-                          onChange={(e) => updateItem(item.id, "notes", e.target.value)}
-                          placeholder="Notes"
-                          className="h-8 border-slate-200 text-sm"
-                        />
-                      </td>
                       <td className="px-1 py-2">
                         <button
                           onClick={() => removeRow(item.id)}
@@ -218,7 +159,6 @@ export default function ShippingPlanningPage() {
                   <td className="px-3 py-3 font-semibold text-slate-700 text-sm sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
                     Monthly Total
                   </td>
-                  <td colSpan={3} />
                   {months.map((m) => {
                     const mt = monthlyTotal(m);
                     return (
@@ -230,7 +170,7 @@ export default function ShippingPlanningPage() {
                   <td className="px-3 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap" data-testid="text-shipping-total">
                     {fmt(shippingTotal)}
                   </td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
               </tfoot>
             </table>
