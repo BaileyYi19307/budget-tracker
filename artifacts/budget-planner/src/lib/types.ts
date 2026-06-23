@@ -1,12 +1,16 @@
 export interface Project {
   id: number;
   name: string;
-  customer: string;
-  start_date: string;
-  end_date: string | null;
+  project_status: string;
+  contracted_customer: string;
+  end_customer: string | null;
   total_funding: number | null;
   cost_share_amount: number | null;
+  project_duration: number | null;
   description: string | null;
+  department_name: string | null;
+  lead_researcher: string | null;
+  notes: string | null;
 }
 
 export type EquipmentItem = {

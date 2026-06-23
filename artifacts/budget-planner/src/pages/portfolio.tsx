@@ -8,6 +8,12 @@ import { Project } from "@/lib/types";
 const fmt = (val: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val ?? 0);
 
+function statusVariant(status: string): "default" | "secondary" | "outline" {
+  if (status === "Active") return "default";
+  if (status === "Completed") return "secondary";
+  return "outline";
+}
+
 export default function PortfolioPage() {
   const [, setLocation] = useLocation();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -20,8 +26,7 @@ export default function PortfolioPage() {
       .catch(() => setLoading(false));
   }, []);
 
-  const today = new Date();
-  const activeCount = projects.filter((p) => !p.end_date || new Date(p.end_date) >= today).length;
+  const activeCount = projects.filter((p) => p.project_status === "Active").length;
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
@@ -83,36 +88,37 @@ export default function PortfolioPage() {
               <thead>
                 <tr className="bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
                   <th className="px-6 py-3 text-left font-semibold">Project</th>
-                  <th className="px-6 py-3 text-left font-semibold">Customer</th>
-                  <th className="px-6 py-3 text-left font-semibold">Start</th>
-                  <th className="px-6 py-3 text-left font-semibold">End</th>
+                  <th className="px-6 py-3 text-left font-semibold">Contracted Customer</th>
+                  <th className="px-6 py-3 text-left font-semibold">End Customer</th>
+                  <th className="px-6 py-3 text-left font-semibold">Lead Researcher</th>
+                  <th className="px-6 py-3 text-center font-semibold">Duration</th>
                   <th className="px-6 py-3 text-right font-semibold">Total Funding</th>
                   <th className="px-6 py-3 text-center font-semibold">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {projects.map((p) => {
-                  const isActive = !p.end_date || new Date(p.end_date) >= today;
-                  return (
-                    <tr
-                      key={p.id}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors"
-                      onClick={() => setLocation(`/projects/${p.id}/manage`)}
-                      data-testid={`row-project-${p.id}`}
-                    >
-                      <td className="px-6 py-4 font-medium text-slate-900">{p.name}</td>
-                      <td className="px-6 py-4 text-slate-600">{p.customer}</td>
-                      <td className="px-6 py-4 text-slate-600">{p.start_date}</td>
-                      <td className="px-6 py-4 text-slate-600">{p.end_date ?? "—"}</td>
-                      <td className="px-6 py-4 text-right font-mono text-slate-900">{fmt(p.total_funding)}</td>
-                      <td className="px-6 py-4 text-center">
-                        <Badge variant={isActive ? "default" : "secondary"} className="text-xs">
-                          {isActive ? "Active" : "Closed"}
-                        </Badge>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {projects.map((p) => (
+                  <tr
+                    key={p.id}
+                    className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    onClick={() => setLocation(`/projects/${p.id}/manage`)}
+                    data-testid={`row-project-${p.id}`}
+                  >
+                    <td className="px-6 py-4 font-medium text-slate-900">{p.name}</td>
+                    <td className="px-6 py-4 text-slate-600">{p.contracted_customer}</td>
+                    <td className="px-6 py-4 text-slate-500">{p.end_customer ?? "—"}</td>
+                    <td className="px-6 py-4 text-slate-600">{p.lead_researcher ?? "—"}</td>
+                    <td className="px-6 py-4 text-center text-slate-600">
+                      {p.project_duration ? `${p.project_duration} mo` : "—"}
+                    </td>
+                    <td className="px-6 py-4 text-right font-mono text-slate-900">{fmt(p.total_funding)}</td>
+                    <td className="px-6 py-4 text-center">
+                      <Badge variant={statusVariant(p.project_status)} className="text-xs">
+                        {p.project_status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}

@@ -13,12 +13,6 @@ import { usePlanning } from "@/contexts/planning-context";
 
 type ResearcherRow = { id: number; monthHours: number[] };
 
-function getProjectMonthCount(startDate: string, endDate: string): number {
-  const [sy, sm] = startDate.split("-").map(Number);
-  const [ey, em] = endDate.split("-").map(Number);
-  return (ey - sy) * 12 + (em - sm) + 1; 
-}
-
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(val);
 
@@ -41,8 +35,7 @@ export default function LabourPlanningPage() {
   }, [project_id]);
 
   const projectDuration = useMemo(() => {
-    if (!project?.start_date || !project?.end_date) return 2;
-    return Math.max(1, getProjectMonthCount(project.start_date, project.end_date));
+    return Math.max(1, project?.project_duration ?? 2);
   }, [project]);
 
   const totalFunding = project?.total_funding ?? 0;

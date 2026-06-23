@@ -1,17 +1,26 @@
 import { useEffect, useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { ClipboardList, Wrench, Plane, Package, Users, ArrowRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
+import { usePlanning } from "@/contexts/planning-context";
 
 const fmt = (val: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val ?? 0);
+
+function statusVariant(status: string): "default" | "secondary" | "outline" {
+  if (status === "Active") return "default";
+  if (status === "Completed") return "secondary";
+  return "outline";
+}
 
 export default function ProjectDashboardPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
+  const { equipmentTotal, travelTotal, shippingTotal } = usePlanning();
 
   useEffect(() => {
     if (!project_id) return;
@@ -21,11 +30,15 @@ export default function ProjectDashboardPage() {
       .catch(() => {});
   }, [project_id]);
 
+  const totalFunding = project?.total_funding ?? 0;
+  const incrementalSpend = equipmentTotal + travelTotal + shippingTotal;
+  const netFunding = totalFunding - incrementalSpend;
+
   const workflow = [
     {
       step: 1,
       label: "Equipment Planning",
-      description: "Track equipment items, quantities, and order timelines.",
+      description: "Track equipment items and monthly costs.",
       icon: Wrench,
       href: `/projects/${project_id}/equipment-planning`,
       color: "text-amber-600 bg-amber-100",
@@ -33,7 +46,7 @@ export default function ProjectDashboardPage() {
     {
       step: 2,
       label: "Travel Planning",
-      description: "Estimate flights, hotels, and per diem for all trips.",
+      description: "Estimate travel costs by destination and month.",
       icon: Plane,
       href: `/projects/${project_id}/travel-planning`,
       color: "text-sky-600 bg-sky-100",
@@ -41,7 +54,7 @@ export default function ProjectDashboardPage() {
     {
       step: 3,
       label: "Shipping Planning",
-      description: "Estimate costs for shipping materials and supplies.",
+      description: "Estimate shipping costs by destination and month.",
       icon: Package,
       href: `/projects/${project_id}/shipping-planning`,
       color: "text-violet-600 bg-violet-100",
@@ -49,7 +62,7 @@ export default function ProjectDashboardPage() {
     {
       step: 4,
       label: "Labour Planning",
-      description: "Allocate researcher hours against the remaining labor budget.",
+      description: "Allocate researcher hours against the remaining labour budget.",
       icon: Users,
       href: `/projects/${project_id}/labour-planning`,
       color: "text-primary bg-primary/10",
@@ -60,60 +73,108 @@ export default function ProjectDashboardPage() {
   return (
     <ProjectLayout project={project}>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">{project?.name ?? "Loading…"}</h1>
-          <p className="text-sm text-slate-500 mt-1">Project overview and planning workflow</p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">{project?.name ?? "Loading…"}</h1>
+            <p className="text-sm text-slate-500 mt-1">Project overview and planning workflow</p>
+          </div>
+          {project && (
+            <Badge variant={statusVariant(project.project_status)} className="mt-1">
+              {project.project_status}
+            </Badge>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Project details */}
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="p-6 space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-2">
                 <ClipboardList className="w-4 h-4" />
                 Project Details
               </h3>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Customer</span>
-                  <span className="font-medium text-slate-900" data-testid="text-customer">
-                    {project?.customer ?? "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Start Date</span>
-                  <span className="font-medium text-slate-900" data-testid="text-start-date">
-                    {project?.start_date ?? "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">End Date</span>
-                  <span className="font-medium text-slate-900" data-testid="text-end-date">
-                    {project?.end_date ?? "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Total Funding</span>
+
+              <div className="space-y-2.5 text-sm">
+                {project?.contracted_customer && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Contracted Customer</span>
+                    <span className="font-medium text-slate-900 text-right" data-testid="text-contracted-customer">
+                      {project.contracted_customer}
+                    </span>
+                  </div>
+                )}
+                {project?.end_customer && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">End Customer</span>
+                    <span className="font-medium text-slate-900 text-right" data-testid="text-end-customer">
+                      {project.end_customer}
+                    </span>
+                  </div>
+                )}
+                {project?.department_name && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Department</span>
+                    <span className="font-medium text-slate-900 text-right">{project.department_name}</span>
+                  </div>
+                )}
+                {project?.lead_researcher && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Lead Researcher</span>
+                    <span className="font-medium text-slate-900 text-right">{project.lead_researcher}</span>
+                  </div>
+                )}
+                {project?.project_duration && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Duration</span>
+                    <span className="font-medium text-slate-900">{project.project_duration} months</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Financials */}
+              <div className="border-t border-slate-100 pt-3 space-y-2.5 text-sm">
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500 shrink-0">Total Funding</span>
                   <span className="font-mono font-semibold text-slate-900" data-testid="text-total-funding">
                     {fmt(project?.total_funding ?? null)}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Cost Share</span>
-                  <span className="font-mono font-medium text-slate-900" data-testid="text-cost-share">
-                    {fmt(project?.cost_share_amount ?? null)}
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500 shrink-0">Incremental Spend</span>
+                  <span className="font-mono text-slate-700" data-testid="text-incremental-spend">
+                    {fmt(incrementalSpend)}
                   </span>
                 </div>
+                <div className="flex justify-between gap-4 border-t border-slate-100 pt-2">
+                  <span className="text-slate-700 font-medium shrink-0">Net Funding</span>
+                  <span className={`font-mono font-bold ${netFunding < 0 ? "text-rose-600" : "text-emerald-700"}`} data-testid="text-net-funding">
+                    {fmt(netFunding)}
+                  </span>
+                </div>
+                {(project?.cost_share_amount ?? 0) > 0 && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Cost Share</span>
+                    <span className="font-mono text-slate-700" data-testid="text-cost-share">
+                      {fmt(project?.cost_share_amount ?? null)}
+                    </span>
+                  </div>
+                )}
               </div>
-              {project?.description && (
-                <div className="border-t border-slate-100 pt-3">
-                  <p className="text-sm text-slate-600" data-testid="text-description">
-                    {project.description}
-                  </p>
+
+              {(project?.description || project?.notes) && (
+                <div className="border-t border-slate-100 pt-3 space-y-2">
+                  {project.description && (
+                    <p className="text-sm text-slate-600" data-testid="text-description">{project.description}</p>
+                  )}
+                  {project.notes && (
+                    <p className="text-xs text-slate-400 italic" data-testid="text-notes">{project.notes}</p>
+                  )}
                 </div>
               )}
             </CardContent>
           </Card>
 
+          {/* Workflow */}
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1">
               Planning Workflow — complete in order
