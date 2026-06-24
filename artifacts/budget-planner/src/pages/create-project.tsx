@@ -26,7 +26,7 @@ export default function CreateProjectPage() {
   const [, setLocation] = useLocation();
   const [form, setForm] = useState<FormData>({
     name: "",
-    project_status: "Active",
+    project_status: "Possible Opportunity",
     contracted_customer: "",
     end_customer: "",
     total_funding: "",
@@ -128,7 +128,7 @@ export default function CreateProjectPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="project_status">Status</Label>
                   <Select value={form.project_status} onValueChange={(v) => handleSelect("project_status", v)}>
@@ -136,23 +136,34 @@ export default function CreateProjectPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="Possible Opportunity">Possible Opportunity</SelectItem>
+                      <SelectItem value="Proposal Development">Proposal Development</SelectItem>
+                      <SelectItem value="Proposal Submitted">Proposal Submitted</SelectItem>
+                      <SelectItem value="In Contract Negotiations">In Contract Negotiations</SelectItem>
+                      <SelectItem value="Project Deployment">Project Deployment</SelectItem>
+                      <SelectItem value="Project Completed">Project Completed</SelectItem>
                       <SelectItem value="On Hold">On Hold</SelectItem>
-                      <SelectItem value="Completed">Completed</SelectItem>
                       <SelectItem value="Cancelled">Cancelled</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="department_name">Department</Label>
-                  <Input
-                    id="department_name"
-                    name="department_name"
-                    placeholder="e.g. Energy Research"
-                    value={form.department_name}
-                    onChange={handleChange}
-                    data-testid="input-department"
-                  />
+                  <Select value={form.department_name} onValueChange={(v) => handleSelect("department_name", v)}>
+                    <SelectTrigger id="department_name" data-testid="input-department">
+                      <SelectValue placeholder="Select department" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ONS">OCC</SelectItem>
+                      <SelectItem value="DSS">DSS</SelectItem>
+                      <SelectItem value="IS">IS</SelectItem>
+                      <SelectItem value="OSS">OSS</SelectItem>
+                      <SelectItem value="ML">ML</SelectItem>
+                      <SelectItem value="MA">MA</SelectItem>
+                      <SelectItem value="Kay">Kay</SelectItem>
+                      <SelectItem value="Moto">Moto</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
