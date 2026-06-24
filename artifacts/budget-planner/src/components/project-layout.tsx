@@ -8,9 +8,11 @@ interface Tab {
   numbered?: boolean;
 }
 
+type GroupColor = "blue" | "amber" | "violet";
+
 interface TabGroup {
   label: string;
-  color: "blue" | "amber";
+  color: GroupColor;
   tabs: Tab[];
 }
 
@@ -18,6 +20,18 @@ interface ProjectLayoutProps {
   project: Project | null;
   children: React.ReactNode;
 }
+
+const labelClass: Record<GroupColor, string> = {
+  blue:   "text-slate-400 bg-slate-50",
+  amber:  "text-amber-600 bg-amber-50",
+  violet: "text-violet-600 bg-violet-50",
+};
+
+const activeTabClass: Record<GroupColor, string> = {
+  blue:   "border-primary text-primary",
+  amber:  "border-amber-500 text-amber-700",
+  violet: "border-violet-500 text-violet-700",
+};
 
 export function ProjectLayout({ project, children }: ProjectLayoutProps) {
   const [location] = useLocation();
@@ -44,6 +58,13 @@ export function ProjectLayout({ project, children }: ProjectLayoutProps) {
             { label: "Travel", href: `/projects/${id}/travel-actuals` },
             { label: "Shipping", href: `/projects/${id}/shipping-actuals` },
             { label: "Labour", href: `/projects/${id}/labour-actuals` },
+          ],
+        },
+        {
+          label: "Invoice",
+          color: "violet",
+          tabs: [
+            { label: "Invoice Planning", href: `/projects/${id}/invoice-planning` },
           ],
         },
       ]
@@ -76,28 +97,19 @@ export function ProjectLayout({ project, children }: ProjectLayoutProps) {
                   </div>
                 )}
                 <div className="flex items-center pr-1">
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${
-                      group.color === "amber"
-                        ? "text-amber-600 bg-amber-50"
-                        : "text-slate-400 bg-slate-50"
-                    }`}
-                  >
+                  <span className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${labelClass[group.color]}`}>
                     {group.label}
                   </span>
                 </div>
                 {group.tabs.map((tab, ti) => {
                   const active = location === tab.href;
-                  const isAmber = group.color === "amber";
                   return (
                     <Link
                       key={tab.href}
                       href={tab.href}
                       className={`flex items-center gap-1.5 px-3 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
                         active
-                          ? isAmber
-                            ? "border-amber-500 text-amber-700"
-                            : "border-primary text-primary"
+                          ? activeTabClass[group.color]
                           : "border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300"
                       }`}
                     >

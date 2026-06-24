@@ -13,6 +13,7 @@ import EquipmentActualsPage from "@/pages/equipment-actuals";
 import TravelActualsPage from "@/pages/travel-actuals";
 import ShippingActualsPage from "@/pages/shipping-actuals";
 import LabourActualsPage from "@/pages/labour-actuals";
+import InvoicePlanningPage from "@/pages/invoice-planning";
 import NotFound from "@/pages/not-found";
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
           <Route path="/projects/:project_id/travel-actuals" component={TravelActualsPage} />
           <Route path="/projects/:project_id/shipping-actuals" component={ShippingActualsPage} />
           <Route path="/projects/:project_id/labour-actuals" component={LabourActualsPage} />
+          <Route path="/projects/:project_id/invoice-planning" component={InvoicePlanningPage} />
           <Route component={NotFound} />
         </Switch>
       </PlanningProvider>
