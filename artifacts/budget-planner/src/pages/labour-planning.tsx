@@ -9,11 +9,9 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
-import { usePlanning } from "@/contexts/planning-context";
+import { usePlanning, ResearcherRow } from "@/contexts/planning-context";
 import * as XLSX from "xlsx";
 
-
-type ResearcherRow = { id: number; monthHours: number[] };
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(val);
@@ -22,7 +20,14 @@ export default function LabourPlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentItems, travelItems, shippingItems, equipmentTotal, travelTotal, shippingTotal, initializeForProject } = usePlanning();
+  const {
+    equipmentItems, travelItems, shippingItems,
+    equipmentTotal, travelTotal, shippingTotal,
+    researcherRows, setResearcherRows,
+    researcherRate, setResearcherRate,
+    numResearchers, setNumResearchers,
+    initializeForProject,
+  } = usePlanning();
 
   function handleDownload() {
     const months = Array.from({ length: projectDuration }, (_, i) => i + 1);
@@ -135,12 +140,6 @@ export default function LabourPlanningPage() {
   const incrementalSpend = equipmentTotal + travelTotal + shippingTotal;
   const laborBudgetAvailable = totalFunding - incrementalSpend;
 
-  const [numResearchers, setNumResearchers] = useState(2);
-  const [researcherRate, setResearcherRate] = useState(130);
-  const [researcherRows, setResearcherRows] = useState<ResearcherRow[]>([
-    { id: 1, monthHours: [0, 0] },
-    { id: 2, monthHours: [0, 0] },
-  ]);
 
   useEffect(() => {
     setResearcherRows((prev) => {

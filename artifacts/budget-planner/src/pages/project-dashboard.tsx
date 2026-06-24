@@ -164,10 +164,10 @@ export default function ProjectDashboardPage() {
               {(project?.description || project?.notes) && (
                 <div className="border-t border-slate-100 pt-3 space-y-2">
                   {project.description && (
-                    <p className="text-sm text-slate-600" data-testid="text-description">{project.description}</p>
+                    <p className="text-sm text-slate-600 whitespace-pre-wrap" data-testid="text-description">{project.description}</p>
                   )}
                   {project.notes && (
-                    <p className="text-xs text-slate-400 italic" data-testid="text-notes">{project.notes}</p>
+                    <p className="text-xs text-slate-400 italic whitespace-pre-wrap" data-testid="text-notes">{project.notes}</p>
                   )}
                 </div>
               )}

@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useMemo } from "react";
 import { EquipmentItem, TravelItem, ShippingItem } from "@/lib/types";
 
+export type ResearcherRow = { id: number; monthHours: number[] };
+
 interface PlanningContextType {
   currentProjectId: string | null;
   equipmentItems: EquipmentItem[];
@@ -12,6 +14,13 @@ interface PlanningContextType {
   setEquipmentItems: (items: EquipmentItem[]) => void;
   setTravelItems: (items: TravelItem[]) => void;
   setShippingItems: (items: ShippingItem[]) => void;
+  // Labour
+  researcherRows: ResearcherRow[];
+  setResearcherRows: React.Dispatch<React.SetStateAction<ResearcherRow[]>>;
+  researcherRate: number;
+  setResearcherRate: (rate: number) => void;
+  numResearchers: number;
+  setNumResearchers: (n: number) => void;
   initializeForProject: (projectId: string) => void;
 }
 
@@ -26,6 +35,14 @@ export function PlanningProvider({ children }: { children: React.ReactNode }) {
   const [equipmentItems, setEquipmentItemsState] = useState<EquipmentItem[]>([]);
   const [travelItems, setTravelItemsState] = useState<TravelItem[]>([]);
   const [shippingItems, setShippingItemsState] = useState<ShippingItem[]>([]);
+
+  // Labour state — shared so invoice-planning can read without re-entry
+  const [researcherRows, setResearcherRows] = useState<ResearcherRow[]>([
+    { id: 1, monthHours: [0, 0] },
+    { id: 2, monthHours: [0, 0] },
+  ]);
+  const [researcherRate, setResearcherRate] = useState(130);
+  const [numResearchers, setNumResearchers] = useState(2);
 
   const equipmentTotal = useMemo(
     () => equipmentItems.reduce((s, it) => s + sumMonthlyAmounts(it.monthlyAmounts), 0),
@@ -46,6 +63,12 @@ export function PlanningProvider({ children }: { children: React.ReactNode }) {
       setEquipmentItemsState([]);
       setTravelItemsState([]);
       setShippingItemsState([]);
+      setResearcherRows([
+        { id: 1, monthHours: [0, 0] },
+        { id: 2, monthHours: [0, 0] },
+      ]);
+      setResearcherRate(130);
+      setNumResearchers(2);
     }
   }
 
@@ -62,6 +85,12 @@ export function PlanningProvider({ children }: { children: React.ReactNode }) {
         setEquipmentItems: setEquipmentItemsState,
         setTravelItems: setTravelItemsState,
         setShippingItems: setShippingItemsState,
+        researcherRows,
+        setResearcherRows,
+        researcherRate,
+        setResearcherRate,
+        numResearchers,
+        setNumResearchers,
         initializeForProject,
       }}
     >

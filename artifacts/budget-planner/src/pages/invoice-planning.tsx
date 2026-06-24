@@ -43,12 +43,11 @@ interface MonthRow {
 export default function InvoicePlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentItems, travelItems, shippingItems, initializeForProject } = usePlanning();
+  const { equipmentItems, travelItems, shippingItems, researcherRows, researcherRate, initializeForProject } = usePlanning();
 
   const [startMonthIndex, setStartMonthIndex] = useState(9);
   const [startYear, setStartYear] = useState(2025);
   const [invoiceType, setInvoiceType] = useState<InvoiceType>("quarterly");
-  const [laborPerMonth, setLaborPerMonth] = useState<(number | "")[]>([]);
   const [quarterActuals, setQuarterActuals] = useState<Record<string, number | "">>({});
 
   useEffect(() => {
@@ -66,14 +65,6 @@ export default function InvoicePlanningPage() {
   const months = useMemo(() => buildMonthList(project), [project]);
   const totalFunding = Number(project?.total_funding) || 0;
 
-  useEffect(() => {
-    setLaborPerMonth((prev) => {
-      const next = Array(months.length).fill("") as (number | "")[];
-      for (let i = 0; i < Math.min(prev.length, months.length); i++) next[i] = prev[i];
-      return next;
-    });
-  }, [months.length]);
-
   const monthRows: MonthRow[] = useMemo(() => {
     return months.map((m, i) => {
       const calMonthIdx = (startMonthIndex + i) % 12;
@@ -84,10 +75,11 @@ export default function InvoicePlanningPage() {
       const equipment = equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
       const travel = travelItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
       const shipping = shippingItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
-      const labor = Number(laborPerMonth[i]) || 0;
+      // Labor comes from the Labour Planning tab (shared via context)
+      const labor = researcherRows.reduce((s, r) => s + (r.monthHours[i] || 0), 0) * researcherRate;
       return { projectMonth: m, calMonth, calYear, quarter, equipment, travel, shipping, labor, plannedTotal: equipment + travel + shipping + labor };
     });
-  }, [months, startMonthIndex, startYear, equipmentItems, travelItems, shippingItems, laborPerMonth]);
+  }, [months, startMonthIndex, startYear, equipmentItems, travelItems, shippingItems, researcherRows, researcherRate]);
 
   // Group months by quarter (preserving order)
   const quarterGroups = useMemo(() => {
@@ -134,12 +126,6 @@ export default function InvoicePlanningPage() {
   const totalProposed = proposedInvoices.reduce((s, qg) => s + qg.proposed, 0);
   const remaining = totalFunding - totalActual;
   const unlockedCount = proposedInvoices.filter((q) => !q.isLocked).length;
-
-  function updateLabor(monthIndex: number, raw: string) {
-    const next = [...laborPerMonth];
-    next[monthIndex] = raw === "" ? "" : Number(raw);
-    setLaborPerMonth(next);
-  }
 
   return (
     <ProjectLayout project={project}>
@@ -247,14 +233,12 @@ export default function InvoicePlanningPage() {
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Equipment</th>
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Travel</th>
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Shipping</th>
-                        <th className="px-3 py-2 text-center text-xs font-semibold text-primary uppercase tracking-wider">Labor ($)</th>
+                        <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Labor</th>
                         <th className="px-5 py-2 text-right text-xs font-semibold text-slate-600 uppercase tracking-wider">Planned</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {qg.rows.map((mr, ri) => {
-                        const globalIndex = monthRows.findIndex((r) => r.projectMonth === mr.projectMonth);
-                        return (
+                      {qg.rows.map((mr) => (
                           <tr key={mr.projectMonth} className="hover:bg-slate-50/40">
                             <td className="px-5 py-2 font-medium text-slate-700">Month {mr.projectMonth}</td>
                             <td className="px-3 py-2 text-slate-500">{MONTH_NAMES[mr.calMonth - 1]} {mr.calYear}</td>
@@ -267,22 +251,14 @@ export default function InvoicePlanningPage() {
                             <td className="px-3 py-2 text-right font-mono text-slate-600">
                               {mr.shipping > 0 ? fmt(mr.shipping) : <span className="text-slate-300">—</span>}
                             </td>
-                            <td className="px-2 py-1.5 bg-primary/[0.02]">
-                              <Input
-                                type="number"
-                                min="0"
-                                value={laborPerMonth[globalIndex] === "" || laborPerMonth[globalIndex] === undefined ? "" : laborPerMonth[globalIndex]}
-                                onChange={(e) => updateLabor(globalIndex, e.target.value)}
-                                className="h-7 text-center font-mono border-slate-200 text-sm w-28 mx-auto focus:border-primary"
-                                placeholder="0"
-                              />
+                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                              {mr.labor > 0 ? fmt(mr.labor) : <span className="text-slate-300">—</span>}
                             </td>
                             <td className="px-5 py-2 text-right font-mono font-semibold text-slate-900">
                               {mr.plannedTotal > 0 ? fmt(mr.plannedTotal) : <span className="text-slate-300">—</span>}
                             </td>
                           </tr>
-                        );
-                      })}
+                        ))}
                     </tbody>
                   </table>
 
