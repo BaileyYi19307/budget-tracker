@@ -5,6 +5,13 @@ import { Project } from "@/lib/types";
 interface Tab {
   label: string;
   href: string;
+  numbered?: boolean;
+}
+
+interface TabGroup {
+  label: string;
+  color: "blue" | "amber";
+  tabs: Tab[];
 }
 
 interface ProjectLayoutProps {
@@ -16,13 +23,29 @@ export function ProjectLayout({ project, children }: ProjectLayoutProps) {
   const [location] = useLocation();
   const id = project?.id;
 
-  const tabs: Tab[] = id
+  const groups: TabGroup[] = id
     ? [
-        { label: "Dashboard", href: `/projects/${id}/manage` },
-        { label: "Equipment", href: `/projects/${id}/equipment-planning` },
-        { label: "Travel", href: `/projects/${id}/travel-planning` },
-        { label: "Shipping", href: `/projects/${id}/shipping-planning` },
-        { label: "Labour", href: `/projects/${id}/labour-planning` },
+        {
+          label: "Plan",
+          color: "blue",
+          tabs: [
+            { label: "Dashboard", href: `/projects/${id}/manage` },
+            { label: "Equipment", href: `/projects/${id}/equipment-planning`, numbered: true },
+            { label: "Travel", href: `/projects/${id}/travel-planning`, numbered: true },
+            { label: "Shipping", href: `/projects/${id}/shipping-planning`, numbered: true },
+            { label: "Labour", href: `/projects/${id}/labour-planning` },
+          ],
+        },
+        {
+          label: "Actuals",
+          color: "amber",
+          tabs: [
+            { label: "Equipment", href: `/projects/${id}/equipment-actuals` },
+            { label: "Travel", href: `/projects/${id}/travel-actuals` },
+            { label: "Shipping", href: `/projects/${id}/shipping-actuals` },
+            { label: "Labour", href: `/projects/${id}/labour-actuals` },
+          ],
+        },
       ]
     : [];
 
@@ -42,34 +65,57 @@ export function ProjectLayout({ project, children }: ProjectLayoutProps) {
             {project?.name ?? "Loading…"}
           </span>
         </div>
-        {tabs.length > 0 && (
-          <div className="max-w-7xl mx-auto px-6 flex gap-0 border-t border-slate-100 overflow-x-auto">
-            {tabs.map((tab, i) => {
-              const active = location === tab.href;
-              const isLabour = tab.label === "Labour";
-              return (
-                <Link
-                  key={tab.href}
-                  href={tab.href}
-                  className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
-                    active
-                      ? "border-primary text-primary"
-                      : "border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300"
-                  }`}
-                >
-                  {!isLabour && (
-                    <span
-                      className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold ${
-                        active ? "bg-primary text-white" : "bg-slate-200 text-slate-500"
+
+        {groups.length > 0 && (
+          <div className="max-w-7xl mx-auto px-6 flex items-stretch border-t border-slate-100 overflow-x-auto">
+            {groups.map((group, gi) => (
+              <div key={group.label} className="flex items-stretch">
+                {gi > 0 && (
+                  <div className="flex items-center px-2">
+                    <div className="w-px h-5 bg-slate-200" />
+                  </div>
+                )}
+                <div className="flex items-center pr-1">
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${
+                      group.color === "amber"
+                        ? "text-amber-600 bg-amber-50"
+                        : "text-slate-400 bg-slate-50"
+                    }`}
+                  >
+                    {group.label}
+                  </span>
+                </div>
+                {group.tabs.map((tab, ti) => {
+                  const active = location === tab.href;
+                  const isAmber = group.color === "amber";
+                  return (
+                    <Link
+                      key={tab.href}
+                      href={tab.href}
+                      className={`flex items-center gap-1.5 px-3 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
+                        active
+                          ? isAmber
+                            ? "border-amber-500 text-amber-700"
+                            : "border-primary text-primary"
+                          : "border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300"
                       }`}
                     >
-                      {i}
-                    </span>
-                  )}
-                  {tab.label}
-                </Link>
-              );
-            })}
+                      {tab.numbered && (
+                        <span
+                          className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold ${
+                            active ? "bg-primary text-white" : "bg-slate-200 text-slate-500"
+                          }`}
+                        >
+                          {ti}
+                        </span>
+                      )}
+                      {tab.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
       </div>

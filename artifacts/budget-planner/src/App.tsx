@@ -9,6 +9,10 @@ import LabourPlanningPage from "@/pages/labour-planning";
 import EquipmentPlanningPage from "@/pages/equipment-planning";
 import TravelPlanningPage from "@/pages/travel-planning";
 import ShippingPlanningPage from "@/pages/shipping-planning";
+import EquipmentActualsPage from "@/pages/equipment-actuals";
+import TravelActualsPage from "@/pages/travel-actuals";
+import ShippingActualsPage from "@/pages/shipping-actuals";
+import LabourActualsPage from "@/pages/labour-actuals";
 import NotFound from "@/pages/not-found";
 
 function App() {
@@ -23,6 +27,10 @@ function App() {
           <Route path="/projects/:project_id/equipment-planning" component={EquipmentPlanningPage} />
           <Route path="/projects/:project_id/travel-planning" component={TravelPlanningPage} />
           <Route path="/projects/:project_id/shipping-planning" component={ShippingPlanningPage} />
+          <Route path="/projects/:project_id/equipment-actuals" component={EquipmentActualsPage} />
+          <Route path="/projects/:project_id/travel-actuals" component={TravelActualsPage} />
+          <Route path="/projects/:project_id/shipping-actuals" component={ShippingActualsPage} />
+          <Route path="/projects/:project_id/labour-actuals" component={LabourActualsPage} />
           <Route component={NotFound} />
         </Switch>
       </PlanningProvider>
