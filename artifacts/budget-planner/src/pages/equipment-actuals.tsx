@@ -4,27 +4,23 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProjectLayout } from "@/components/project-layout";
-import { Project } from "@/lib/types";
+import { EquipmentItem, Project } from "@/lib/types";
 import { buildMonthList } from "@/lib/project-months";
+import { usePlanning } from "@/contexts/planning-context";
 
 let nextId = 4000;
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 
-interface ActualEquipmentItem {
-  id: number;
-  description: string;
-  qty: number | "";
-  unitCost: number | "";
-  monthlyAmounts: Record<number, number | "">;
-  notes: string;
-}
-
 export default function EquipmentActualsPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const [items, setItems] = useState<ActualEquipmentItem[]>([]);
+  const { equipmentActualItems: items, setEquipmentActualItems: setItems, initializeForProject } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -36,7 +32,7 @@ export default function EquipmentActualsPage() {
 
   const months = useMemo(() => buildMonthList(project), [project]);
 
-  function updateItem<K extends keyof ActualEquipmentItem>(id: number, key: K, value: ActualEquipmentItem[K]) {
+  function updateItem<K extends keyof EquipmentItem>(id: number, key: K, value: EquipmentItem[K]) {
     setItems(items.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
   }
 
@@ -56,7 +52,7 @@ export default function EquipmentActualsPage() {
     setItems(items.filter((it) => it.id !== id));
   }
 
-  const itemTotal = (item: ActualEquipmentItem) =>
+  const itemTotal = (item: EquipmentItem) =>
     months.reduce((s, m) => s + (Number(item.monthlyAmounts[m]) || 0), 0);
 
   const monthlyTotal = (m: number) =>
@@ -85,9 +81,9 @@ export default function EquipmentActualsPage() {
             <table className="text-sm border-collapse" style={{ minWidth: "100%" }}>
               <colgroup>
                 <col style={{ minWidth: "180px" }} />
-                <col style={{ width: "80px" }} />
-                <col style={{ width: "100px" }} />
-                {months.map((m) => <col key={m} style={{ width: "96px" }} />)}
+                <col style={{ width: "140px" }} />
+                <col style={{ width: "148px" }} />
+                {months.map((m) => <col key={m} style={{ width: "140px" }} />)}
                 <col style={{ width: "110px" }} />
                 <col style={{ minWidth: "140px" }} />
                 <col style={{ width: "40px" }} />
@@ -138,7 +134,7 @@ export default function EquipmentActualsPage() {
                           type="number" min="0"
                           value={item.qty === "" ? "" : item.qty}
                           onChange={(e) => updateItem(item.id, "qty", e.target.value === "" ? "" : Number(e.target.value))}
-                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
+                          className="h-8 min-w-[8rem] px-2 text-right font-mono tabular-nums border-slate-200 text-sm w-full"
                           placeholder="1"
                         />
                       </td>
@@ -147,17 +143,17 @@ export default function EquipmentActualsPage() {
                           type="number" min="0"
                           value={item.unitCost === "" ? "" : item.unitCost}
                           onChange={(e) => updateItem(item.id, "unitCost", e.target.value === "" ? "" : Number(e.target.value))}
-                          className="h-8 text-center font-mono border-slate-200 text-sm w-full"
+                          className="h-8 min-w-[8rem] px-2 text-right font-mono tabular-nums border-slate-200 text-sm w-full"
                           placeholder="0"
                         />
                       </td>
                       {months.map((m) => (
-                        <td key={m} className="px-1.5 py-2 bg-amber-50/20">
+                        <td key={m} className="px-2 py-2 bg-amber-50/20">
                           <Input
                             type="number" min="0"
                             value={item.monthlyAmounts[m] === undefined || item.monthlyAmounts[m] === "" ? "" : item.monthlyAmounts[m]}
                             onChange={(e) => updateMonthAmount(item.id, m, e.target.value)}
-                            className="h-8 text-center font-mono border-slate-200 text-sm w-full focus:border-amber-400"
+                            className="h-8 min-w-[8rem] px-2 text-right font-mono tabular-nums border-slate-200 text-sm w-full focus:border-amber-400"
                             placeholder="—"
                           />
                         </td>

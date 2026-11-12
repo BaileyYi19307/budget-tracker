@@ -9,23 +9,61 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
-import { usePlanning, ResearcherRow } from "@/contexts/planning-context";
+import { resizeResearchers, usePlanning } from "@/contexts/planning-context";
+import { resolvedMonthCost } from "@/lib/resolved-costs";
 import * as XLSX from "xlsx";
 
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(val);
 
+function HourGuide({
+  remove,
+  sharedRate,
+  rows,
+}: {
+  remove: boolean;
+  sharedRate: number;
+  rows: { id: number; label: string; rate: number; hours: number }[];
+}) {
+  if (rows.length === 0) return null;
+  if (sharedRate > 0) {
+    const hours = rows[0]?.hours ?? 0;
+    return (
+      <p className="text-sm opacity-90">
+        {remove
+          ? `At ${fmt(sharedRate)}/hour, approximately ${hours} hours need to be removed.`
+          : `At ${fmt(sharedRate)}/hour, this represents ~${hours} additional hours.`}
+      </p>
+    );
+  }
+  return (
+    <div className="text-sm opacity-90 space-y-1">
+      <p>
+        {remove
+          ? "Hours to remove if the cut comes from one researcher:"
+          : "Additional hours at each researcher's rate:"}
+      </p>
+      <ul className="space-y-0.5">
+        {rows.map((row) => (
+          <li key={row.id}>
+            {row.label} at {fmt(row.rate)}/hr: {row.hours} hours
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function LabourPlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
+  const [researcherCountDraft, setResearcherCountDraft] = useState<string | null>(null);
   const {
     equipmentItems, travelItems, shippingItems,
-    equipmentTotal, travelTotal, shippingTotal,
+    equipmentActualItems, travelActualItems, shippingActualItems,
     researcherRows, setResearcherRows,
-    researcherRate, setResearcherRate,
-    numResearchers, setNumResearchers,
     initializeForProject,
   } = usePlanning();
 
@@ -50,15 +88,17 @@ export default function LabourPlanningPage() {
     rows.push({ "Cost Item": "Existing Labor" });
 
     const laborMonthlyTotals = months.map((m) =>
-      researcherRows.reduce((s, r) => s + (r.monthHours[m - 1] || 0) * researcherRate, 0)
+      researcherRows.reduce((s, r) => s + (r.monthHours[m - 1] || 0) * (r.rate || 0), 0)
     );
 
     rows.push(makeRow("Researchers", Object.fromEntries(months.map((m, i) => [m, laborMonthlyTotals[i]]))));
 
-    for (let i = 0; i < numResearchers; i++) {
+    for (let i = 0; i < researcherRows.length; i++) {
+      const person = researcherRows[i];
+      const label = person.name.trim() || `Researcher ${person.id}`;
       rows.push(makeRow(
-        String(researcherRows[i].id),
-        Object.fromEntries(months.map((m, idx) => [m, researcherRows[i].monthHours[idx] || ""]))
+        `${label} @ ${person.rate || 0}/hr`,
+        Object.fromEntries(months.map((m, idx) => [m, person.monthHours[idx] || ""]))
       ));
     }
 
@@ -135,55 +175,103 @@ export default function LabourPlanningPage() {
   const projectDuration = useMemo(() => {
     return Math.max(1, project?.project_duration ?? 2);
   }, [project]);
+  const visibleMonths = Math.max(
+    project ? projectDuration : 1,
+    ...researcherRows.map((row) => Math.max(row.monthHours.length, row.actualHours.length, 0)),
+  );
 
   const totalFunding = project?.total_funding ?? 0;
-  const incrementalSpend = equipmentTotal + travelTotal + shippingTotal;
+  const planMonths = useMemo(
+    () => Array.from({ length: projectDuration }, (_, i) => i + 1),
+    [projectDuration]
+  );
+  const equipmentSpend = planMonths.reduce(
+    (sum, month) => sum + resolvedMonthCost(equipmentItems, equipmentActualItems, month).amount,
+    0
+  );
+  const travelSpend = planMonths.reduce(
+    (sum, month) => sum + resolvedMonthCost(travelItems, travelActualItems, month).amount,
+    0
+  );
+  const shippingSpend = planMonths.reduce(
+    (sum, month) => sum + resolvedMonthCost(shippingItems, shippingActualItems, month).amount,
+    0
+  );
+  const incrementalSpend = equipmentSpend + travelSpend + shippingSpend;
   const laborBudgetAvailable = totalFunding - incrementalSpend;
 
-
-  useEffect(() => {
-    setResearcherRows((prev) => {
-      let next = [...prev];
-      if (next.length < numResearchers) {
-        for (let i = next.length; i < numResearchers; i++) {
-          next.push({ id: i + 1, monthHours: Array(projectDuration).fill(0) });
-        }
-      } else {
-        next = next.slice(0, numResearchers);
-      }
-      next = next.map((row) => {
-        let h = [...row.monthHours];
-        if (h.length < projectDuration) h = [...h, ...Array(projectDuration - h.length).fill(0)];
-        else h = h.slice(0, projectDuration);
-        return { ...row, monthHours: h };
-      });
-      return next;
-    });
-  }, [numResearchers, projectDuration]);
-
   const totalLaborCost = researcherRows.reduce(
-    (acc, row) => acc + row.monthHours.reduce((s, h) => s + h, 0) * researcherRate,
+    (acc, row) => acc + row.monthHours.reduce((s, h) => s + h, 0) * (row.rate || 0),
     0
   );
   const variance = laborBudgetAvailable - totalLaborCost;
+  const rateGuides = researcherRows
+    .filter((row) => row.rate > 0)
+    .map((row) => ({
+      id: row.id,
+      label: row.name.trim() || `Researcher ${row.id}`,
+      rate: row.rate,
+    }));
+  const sharedRate = rateGuides.length > 0 && rateGuides.every((row) => row.rate === rateGuides[0].rate)
+    ? rateGuides[0].rate
+    : 0;
+
+  function hoursAtEachRate(amount: number, roundUp: boolean) {
+    return rateGuides.map((row) => ({
+      ...row,
+      hours: roundUp ? Math.ceil(amount / row.rate) : Math.floor(amount / row.rate),
+    }));
+  }
+
+  function hourSpan(rows: typeof researcherRows) {
+    const stored = rows.reduce((max, row) => Math.max(max, row.monthHours.length, row.actualHours.length), 0);
+    if (project?.project_duration && project.project_duration > 0) return Math.max(project.project_duration, stored);
+    return Math.max(stored, 1);
+  }
+
+  function commitResearcherCount(raw: string, allowShrink: boolean) {
+    const parsed = parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return;
+    setResearcherRows((prev) => {
+      if (!allowShrink && parsed < prev.length) return prev;
+      return resizeResearchers(prev, parsed, hourSpan(prev));
+    });
+  }
 
   function handleSplitEvenly() {
-    if (!numResearchers || !projectDuration || !researcherRate) return;
-    const hoursPerResearcher = laborBudgetAvailable / numResearchers / researcherRate;
-    const hoursPerMonth = Math.ceil(hoursPerResearcher / projectDuration);
+    const priced = researcherRows.filter((row) => row.rate > 0);
+    if (!project || !priced.length || !projectDuration || laborBudgetAvailable <= 0) return;
+    const share = laborBudgetAvailable / priced.length;
     setResearcherRows((prev) =>
-      prev.map((row) => ({ ...row, monthHours: Array(projectDuration).fill(hoursPerMonth) }))
+      prev.map((row) => {
+        const monthHours = Array(hourSpan(prev)).fill(0);
+        if (row.rate) {
+          const hoursPerMonth = Math.ceil(share / row.rate / projectDuration);
+          monthHours.fill(hoursPerMonth, 0, projectDuration);
+        }
+        return { ...row, monthHours };
+      })
     );
   }
 
-  function handleCellChange(rowIndex: number, monthIndex: number, val: string) {
+  function handleNameChange(rowId: number, name: string) {
+    setResearcherRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, name } : row)));
+  }
+
+  function handleRateChange(rowId: number, val: string) {
+    const rate = val === "" ? 0 : Math.max(0, Number(val));
+    setResearcherRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, rate } : row)));
+  }
+
+  function handleCellChange(rowId: number, monthIndex: number, val: string) {
     const value = isNaN(parseFloat(val)) ? 0 : parseFloat(val);
     setResearcherRows((prev) =>
-      prev.map((r, i) => {
-        if (i !== rowIndex) return r;
-        const h = [...r.monthHours];
-        h[monthIndex] = value;
-        return { ...r, monthHours: h };
+      prev.map((row) => {
+        if (row.id !== rowId) return row;
+        const monthHours = row.monthHours.slice();
+        while (monthHours.length <= monthIndex) monthHours.push(0);
+        monthHours[monthIndex] = value;
+        return { ...row, monthHours };
       })
     );
   }
@@ -197,7 +285,7 @@ export default function LabourPlanningPage() {
           <div>
             <h2 className="text-xl font-bold text-slate-900">Labour Planning</h2>
             <p className="text-sm text-slate-500 mt-1">
-              Allocate researcher hours and track budget variance against the available labor budget.
+              Name each researcher, set their hourly rate, and allocate planned hours. Actual hours replace this plan in invoice planning once they are entered.
             </p>
           </div>
           <Button variant="outline" size="sm" className="gap-2 mt-1" onClick={handleDownload}>
@@ -251,21 +339,21 @@ export default function LabourPlanningPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card className="shadow-sm border-slate-200">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base font-semibold">Incremental Costs (from planning)</CardTitle>
+              <CardTitle className="text-base font-semibold">Incremental Costs</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm px-1">
                   <span className="text-slate-500">Equipment</span>
-                  <span className="font-mono font-medium text-slate-900">{fmt(equipmentTotal)}</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(equipmentSpend)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm px-1">
                   <span className="text-slate-500">Travel</span>
-                  <span className="font-mono font-medium text-slate-900">{fmt(travelTotal)}</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(travelSpend)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm px-1">
                   <span className="text-slate-500">Shipping</span>
-                  <span className="font-mono font-medium text-slate-900">{fmt(shippingTotal)}</span>
+                  <span className="font-mono font-medium text-slate-900">{fmt(shippingSpend)}</span>
                 </div>
               </div>
               <Separator />
@@ -278,7 +366,7 @@ export default function LabourPlanningPage() {
                 <span className="font-mono font-bold text-primary text-base">{fmt(laborBudgetAvailable)}</span>
               </div>
               <p className="text-xs text-slate-400 px-1">
-                Total Funding ({fmt(totalFunding)}) − Incremental Spend
+                Total Funding ({fmt(totalFunding)}) − Incremental Spend. A month uses actual equipment, travel, or shipping once those actuals are entered.
               </p>
             </CardContent>
           </Card>
@@ -294,23 +382,24 @@ export default function LabourPlanningPage() {
                   id="numResearchers"
                   type="number"
                   min="1"
-                  value={numResearchers || ""}
-                  onChange={(e) => setNumResearchers(Math.max(1, Number(e.target.value)))}
+                  value={researcherCountDraft ?? String(researcherRows.length)}
+                  onChange={(e) => {
+                    setResearcherCountDraft(e.target.value);
+                    commitResearcherCount(e.target.value, false);
+                  }}
+                  onBlur={() => {
+                    const raw = researcherCountDraft ?? String(researcherRows.length);
+                    const parsed = parseInt(raw, 10);
+                    commitResearcherCount(String(Math.max(1, Number.isFinite(parsed) ? parsed : researcherRows.length)), true);
+                    setResearcherCountDraft(null);
+                  }}
+                  className="h-9 min-w-[8rem] px-3 text-right font-mono tabular-nums"
                   data-testid="input-num-researchers"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rate">Rate ($/hr)</Label>
-                <Input
-                  id="rate"
-                  type="number"
-                  min="1"
-                  value={researcherRate || ""}
-                  onChange={(e) => setResearcherRate(Math.max(1, Number(e.target.value)))}
-                  className="font-mono"
-                  data-testid="input-rate"
-                />
-              </div>
+              <p className="text-xs text-slate-500">
+                Each researcher has their own rate in the table below. The same name and rate appear on Labour Actuals.
+              </p>
               <div className="bg-slate-50 p-3 rounded-md border border-slate-100 flex justify-between text-sm">
                 <span className="text-slate-600 font-medium">Project Duration</span>
                 <span className="font-mono font-semibold">{projectDuration} months</span>
@@ -337,10 +426,10 @@ export default function LabourPlanningPage() {
             <Table>
               <TableHeader className="bg-slate-50">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[150px] font-semibold text-slate-700">Researcher</TableHead>
-                  <TableHead className="w-[100px] text-right font-semibold text-slate-700">Rate</TableHead>
-                  {Array.from({ length: projectDuration }).map((_, i) => (
-                    <TableHead key={i} className="text-center font-semibold text-slate-700 min-w-[100px]">
+                  <TableHead className="w-[200px] font-semibold text-slate-700">Researcher</TableHead>
+                  <TableHead className="w-[120px] font-semibold text-slate-700">Rate ($/hr)</TableHead>
+                  {Array.from({ length: visibleMonths }).map((_, i) => (
+                    <TableHead key={i} className="text-center font-semibold text-slate-700 min-w-[7.5rem]">
                       Month {i + 1}
                     </TableHead>
                   ))}
@@ -349,23 +438,41 @@ export default function LabourPlanningPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {researcherRows.map((row, rowIndex) => {
-                  const totalHours = row.monthHours.reduce((s, h) => s + h, 0);
-                  const laborCost = totalHours * researcherRate;
+                {researcherRows.map((row) => {
+                  const hoursForRow = Array.from({ length: visibleMonths }, (_, i) => row.monthHours[i] || 0);
+                  const totalHours = hoursForRow.reduce((s, h) => s + h, 0);
+                  const laborCost = totalHours * (row.rate || 0);
                   return (
                     <TableRow key={row.id} className="hover:bg-slate-50/50 group" data-testid={`row-researcher-${row.id}`}>
-                      <TableCell className="font-medium">Researcher {row.id}</TableCell>
-                      <TableCell className="text-right text-slate-500 font-mono">{fmt(researcherRate)}</TableCell>
-                      {row.monthHours.map((hours, mi) => (
+                      <TableCell className="p-2">
+                        <Input
+                          value={row.name}
+                          onChange={(e) => handleNameChange(row.id, e.target.value)}
+                          placeholder={`Researcher ${row.id}`}
+                          className="h-8 min-w-[10rem] text-sm"
+                          data-testid={`input-researcher-name-${row.id}`}
+                        />
+                      </TableCell>
+                      <TableCell className="p-2">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={row.rate || ""}
+                          onChange={(e) => handleRateChange(row.id, e.target.value)}
+                          className="h-8 min-w-[6.5rem] px-2 text-right font-mono tabular-nums"
+                          data-testid={`input-researcher-rate-${row.id}`}
+                        />
+                      </TableCell>
+                      {hoursForRow.map((hours, mi) => (
                         <TableCell key={mi} className="p-2">
                           <Input
                             type="number"
                             step="1"
                             min="0"
-                            className="h-8 text-center font-mono w-full min-w-[80px]"
+                            className="h-8 min-w-[7rem] px-2 text-right font-mono tabular-nums w-full"
                             value={hours === 0 ? "" : hours}
                             placeholder="0"
-                            onChange={(e) => handleCellChange(rowIndex, mi, String(Math.ceil(Number(e.target.value))))}
+                            onChange={(e) => handleCellChange(row.id, mi, String(Math.ceil(Number(e.target.value))))}
                             data-testid={`input-hours-${row.id}-month-${mi + 1}`}
                           />
                         </TableCell>
@@ -412,7 +519,7 @@ export default function LabourPlanningPage() {
                 </div>
               </div>
 
-              <div className="hidden md:block w-px h-32 bg-slate-200" />
+              <div className="hidden md:block w-px self-stretch bg-slate-200" />
 
               <div className="flex-1 w-full flex items-center justify-center p-4 rounded-xl bg-slate-50">
                 <div className="max-w-sm text-center" data-testid="text-variance-message">
@@ -425,18 +532,13 @@ export default function LabourPlanningPage() {
                     <div className="flex flex-col items-center gap-2 text-emerald-700">
                       <CheckCircle2 className="w-8 h-8" />
                       <p className="font-medium">You still have {fmt(variance)} available to allocate toward labor.</p>
-                      <p className="text-sm opacity-90">
-                        At {fmt(researcherRate)}/hour, this represents ~{Math.floor(variance / researcherRate)} additional hours.
-                      </p>
+                      <HourGuide remove={false} sharedRate={sharedRate} rows={hoursAtEachRate(variance, false)} />
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-rose-700">
                       <AlertCircle className="w-8 h-8" />
                       <p className="font-medium">You are {fmt(Math.abs(variance))} over the available labor budget.</p>
-                      <p className="text-sm opacity-90">
-                        At {fmt(researcherRate)}/hour, approximately{" "}
-                        {Math.ceil(Math.abs(variance) / researcherRate)} hours need to be removed.
-                      </p>
+                      <HourGuide remove sharedRate={sharedRate} rows={hoursAtEachRate(Math.abs(variance), true)} />
                     </div>
                   )}
                 </div>

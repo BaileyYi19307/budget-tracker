@@ -1,13 +1,14 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
 import { usePlanning } from "@/contexts/planning-context";
 import { buildMonthList } from "@/lib/project-months";
+import { sourceLaborMonth, sourceMonthTotal } from "@/lib/resolved-costs";
 import { CheckCircle2, Clock, AlertCircle } from "lucide-react";
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -25,9 +26,6 @@ function calMonthToQuarter(calMonth: number, year: number): string {
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 
-const fmtDec = (val: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(val);
-
 interface MonthRow {
   projectMonth: number;
   calMonth: number;
@@ -37,18 +35,26 @@ interface MonthRow {
   travel: number;
   shipping: number;
   labor: number;
+  equipmentFromActual: boolean;
+  travelFromActual: boolean;
+  shippingFromActual: boolean;
+  laborFromActual: boolean;
   plannedTotal: number;
 }
 
 export default function InvoicePlanningPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentItems, travelItems, shippingItems, researcherRows, researcherRate, initializeForProject } = usePlanning();
+  const {
+    equipmentItems, travelItems, shippingItems,
+    equipmentActualItems, travelActualItems, shippingActualItems,
+    researcherRows, initializeForProject,
+    startMonthIndex, setStartMonthIndex,
+    startYear, setStartYear,
+    invoicingTime, setInvoicingTime,
+  } = usePlanning();
 
-  const [startMonthIndex, setStartMonthIndex] = useState(9);
-  const [startYear, setStartYear] = useState(2025);
   const [invoiceType, setInvoiceType] = useState<InvoiceType>("quarterly");
-  const [quarterActuals, setQuarterActuals] = useState<Record<string, number | "">>({});
 
   useEffect(() => {
     if (project_id) initializeForProject(project_id);
@@ -72,14 +78,28 @@ export default function InvoicePlanningPage() {
       const yearsElapsed = Math.floor((startMonthIndex + i) / 12);
       const calYear = startYear + yearsElapsed;
       const quarter = calMonthToQuarter(calMonth, calYear);
-      const equipment = equipmentItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
-      const travel = travelItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
-      const shipping = shippingItems.reduce((s, it) => s + (Number(it.monthlyAmounts[m]) || 0), 0);
-      // Labor comes from the Labour Planning tab (shared via context)
-      const labor = researcherRows.reduce((s, r) => s + (r.monthHours[i] || 0), 0) * researcherRate;
-      return { projectMonth: m, calMonth, calYear, quarter, equipment, travel, shipping, labor, plannedTotal: equipment + travel + shipping + labor };
+      const useActual = invoicingTime[quarter] === true;
+      const equipment = sourceMonthTotal(equipmentItems, equipmentActualItems, m, useActual);
+      const travel = sourceMonthTotal(travelItems, travelActualItems, m, useActual);
+      const shipping = sourceMonthTotal(shippingItems, shippingActualItems, m, useActual);
+      const labor = sourceLaborMonth(researcherRows, i, useActual);
+      return {
+        projectMonth: m,
+        calMonth,
+        calYear,
+        quarter,
+        equipment,
+        travel,
+        shipping,
+        labor,
+        equipmentFromActual: useActual,
+        travelFromActual: useActual,
+        shippingFromActual: useActual,
+        laborFromActual: useActual,
+        plannedTotal: equipment + travel + shipping + labor,
+      };
     });
-  }, [months, startMonthIndex, startYear, equipmentItems, travelItems, shippingItems, researcherRows, researcherRate]);
+  }, [months, startMonthIndex, startYear, invoicingTime, equipmentItems, travelItems, shippingItems, equipmentActualItems, travelActualItems, shippingActualItems, researcherRows]);
 
   // Group months by quarter (preserving order)
   const quarterGroups = useMemo(() => {
@@ -91,48 +111,23 @@ export default function InvoicePlanningPage() {
     return Array.from(map.entries()).map(([quarter, rows]) => ({
       quarter,
       rows,
-      plannedTotal: rows.reduce((s, r) => s + r.plannedTotal, 0),
-      isLocked: typeof quarterActuals[quarter] === "number",
-      actualInvoice: quarterActuals[quarter] ?? ("" as number | ""),
+      useActual: invoicingTime[quarter] === true,
+      displayedTotal: rows.reduce((s, r) => s + r.plannedTotal, 0),
     }));
-  }, [monthRows, quarterActuals]);
+  }, [monthRows, invoicingTime]);
 
-  // Proposed invoice per quarter:
-  // - Before any actuals: proposed = planned cost for that quarter
-  // - After some actuals: remaining funding / remaining quarters (evenly)
-  const proposedInvoices = useMemo(() => {
-    const lockedTotal = quarterGroups.reduce(
-      (s, qg) => s + (qg.isLocked ? Number(qg.actualInvoice) : 0),
-      0
-    );
-    const remaining = totalFunding - lockedTotal;
-    const unlockedCount = quarterGroups.filter((qg) => !qg.isLocked).length;
-    const evenSplit = unlockedCount > 0 ? remaining / unlockedCount : 0;
-
-    const anyLocked = quarterGroups.some((qg) => qg.isLocked);
-
-    return quarterGroups.map((qg) => ({
-      ...qg,
-      proposed: qg.isLocked
-        ? Number(qg.actualInvoice)
-        : anyLocked
-        ? Math.max(0, evenSplit)
-        : qg.plannedTotal,
-    }));
-  }, [quarterGroups, totalFunding]);
-
-  const totalActual = quarterGroups.reduce((s, qg) => s + (qg.isLocked ? Number(qg.actualInvoice) : 0), 0);
-  const totalPlanned = monthRows.reduce((s, mr) => s + mr.plannedTotal, 0);
-  const totalProposed = proposedInvoices.reduce((s, qg) => s + qg.proposed, 0);
-  const remaining = totalFunding - totalActual;
-  const unlockedCount = proposedInvoices.filter((q) => !q.isLocked).length;
+  const displayedTotal = monthRows.reduce((s, mr) => s + mr.plannedTotal, 0);
+  const invoicedTotal = quarterGroups.reduce((s, qg) => s + (qg.useActual ? qg.displayedTotal : 0), 0);
+  const remaining = totalFunding - invoicedTotal;
 
   return (
     <ProjectLayout project={project}>
       <div className="space-y-6">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Invoice Planning</h2>
-          <p className="text-sm text-slate-500 mt-1">Prototype — plan and track invoicing against project budget.</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Each quarter shows the plan until Invoicing time is checked. A checked quarter switches equipment, travel, shipping, and labour to that quarter’s actuals. Amber figures are actuals.
+          </p>
         </div>
 
         {/* Config */}
@@ -200,25 +195,25 @@ export default function InvoicePlanningPage() {
         {invoiceType === "quarterly" && (
           <>
             {/* One card per quarter */}
-            {proposedInvoices.map((qg) => (
+            {quarterGroups.map((qg) => (
               <Card
                 key={qg.quarter}
-                className={`shadow-sm ${qg.isLocked ? "border-emerald-200" : "border-violet-200"}`}
+                className={`shadow-sm ${qg.useActual ? "border-emerald-200" : "border-violet-200"}`}
               >
                 {/* Quarter header */}
-                <CardHeader className={`py-3 px-5 rounded-t-xl flex flex-row items-center justify-between ${qg.isLocked ? "bg-emerald-50" : "bg-violet-50"}`}>
-                  <CardTitle className={`text-base font-bold tracking-wide ${qg.isLocked ? "text-emerald-800" : "text-violet-800"}`}>
+                <CardHeader className={`py-3 px-5 rounded-t-xl flex flex-row items-center justify-between ${qg.useActual ? "bg-emerald-50" : "bg-violet-50"}`}>
+                  <CardTitle className={`text-base font-bold tracking-wide ${qg.useActual ? "text-emerald-800" : "text-violet-800"}`}>
                     {qg.quarter}
                   </CardTitle>
-                  {qg.isLocked ? (
+                  {qg.useActual ? (
                     <div className="flex items-center gap-1.5 text-emerald-700">
                       <CheckCircle2 className="w-4 h-4" />
-                      <span className="text-xs font-semibold">Invoiced</span>
+                      <span className="text-xs font-semibold">Actuals</span>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 text-slate-400">
                       <Clock className="w-4 h-4" />
-                      <span className="text-xs">Pending</span>
+                      <span className="text-xs">Plan</span>
                     </div>
                   )}
                 </CardHeader>
@@ -234,7 +229,7 @@ export default function InvoicePlanningPage() {
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Travel</th>
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Shipping</th>
                         <th className="px-3 py-2 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Labor</th>
-                        <th className="px-5 py-2 text-right text-xs font-semibold text-slate-600 uppercase tracking-wider">Planned</th>
+                        <th className="px-5 py-2 text-right text-xs font-semibold text-slate-600 uppercase tracking-wider">Total</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -242,16 +237,16 @@ export default function InvoicePlanningPage() {
                           <tr key={mr.projectMonth} className="hover:bg-slate-50/40">
                             <td className="px-5 py-2 font-medium text-slate-700">Month {mr.projectMonth}</td>
                             <td className="px-3 py-2 text-slate-500">{MONTH_NAMES[mr.calMonth - 1]} {mr.calYear}</td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                            <td className={`px-3 py-2 text-right font-mono ${mr.equipmentFromActual ? "text-amber-700" : "text-slate-600"}`}>
                               {mr.equipment > 0 ? fmt(mr.equipment) : <span className="text-slate-300">—</span>}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                            <td className={`px-3 py-2 text-right font-mono ${mr.travelFromActual ? "text-amber-700" : "text-slate-600"}`}>
                               {mr.travel > 0 ? fmt(mr.travel) : <span className="text-slate-300">—</span>}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                            <td className={`px-3 py-2 text-right font-mono ${mr.shippingFromActual ? "text-amber-700" : "text-slate-600"}`}>
                               {mr.shipping > 0 ? fmt(mr.shipping) : <span className="text-slate-300">—</span>}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                            <td className={`px-3 py-2 text-right font-mono ${mr.laborFromActual ? "text-amber-700" : "text-slate-600"}`}>
                               {mr.labor > 0 ? fmt(mr.labor) : <span className="text-slate-300">—</span>}
                             </td>
                             <td className="px-5 py-2 text-right font-mono font-semibold text-slate-900">
@@ -263,44 +258,26 @@ export default function InvoicePlanningPage() {
                   </table>
 
                   {/* Quarter summary bar */}
-                  <div className={`flex items-center gap-6 px-5 py-4 border-t border-slate-200 ${qg.isLocked ? "bg-emerald-50/40" : "bg-slate-50/60"}`}>
-                    {/* Quarter planned total */}
+                  <div className={`flex items-center gap-6 px-5 py-4 border-t border-slate-200 ${qg.useActual ? "bg-emerald-50/40" : "bg-slate-50/60"}`}>
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="text-slate-500 font-medium">Quarter Planned:</span>
-                      <span className="font-mono font-semibold text-slate-800">{fmt(qg.plannedTotal)}</span>
-                    </div>
-
-                    <div className="w-px h-5 bg-slate-200" />
-
-                    {/* Proposed invoice */}
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="text-slate-500 font-medium">Proposed Invoice:</span>
-                      <span className={`font-mono font-bold text-base ${qg.isLocked ? "text-slate-400 line-through" : "text-primary"}`}>
-                        {fmt(qg.proposed)}
-                      </span>
-                      {!qg.isLocked && quarterGroups.some((g) => g.isLocked) && (
-                        <span className="text-xs text-slate-400 ml-1">(redistributed)</span>
-                      )}
+                      <span className="text-slate-500 font-medium">Quarter total:</span>
+                      <span className="font-mono font-semibold text-slate-800">{fmt(qg.displayedTotal)}</span>
                     </div>
 
                     <div className="flex-1" />
 
-                    {/* Actual invoice */}
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-medium text-amber-700">Actual Invoice:</span>
-                      <Input
-                        type="number"
-                        min="0"
-                        value={qg.actualInvoice === "" ? "" : qg.actualInvoice}
-                        onChange={(e) =>
-                          setQuarterActuals((prev) => ({
-                            ...prev,
-                            [qg.quarter]: e.target.value === "" ? "" : Number(e.target.value),
-                          }))
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id={`invoicing-${qg.quarter}`}
+                        checked={qg.useActual}
+                        onCheckedChange={(checked) =>
+                          setInvoicingTime((prev) => ({ ...prev, [qg.quarter]: checked === true }))
                         }
-                        className="h-8 text-center font-mono border-amber-200 text-sm w-40 focus:border-amber-400"
-                        placeholder="Enter actual"
+                        aria-label={`Invoicing time for ${qg.quarter}`}
                       />
+                      <Label htmlFor={`invoicing-${qg.quarter}`} className="text-sm font-medium text-slate-700">
+                        Invoicing time
+                      </Label>
                     </div>
                   </div>
                 </CardContent>
@@ -313,13 +290,13 @@ export default function InvoicePlanningPage() {
                 <CardContent className="p-5">
                   <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold mb-1">Total Funding</p>
                   <p className="text-2xl font-bold font-mono text-slate-900">{fmt(totalFunding)}</p>
-                  <p className="text-xs text-slate-400 mt-1">Total planned: {fmt(totalPlanned)}</p>
+                  <p className="text-xs text-slate-400 mt-1">Displayed total: {fmt(displayedTotal)}</p>
                 </CardContent>
               </Card>
               <Card className="shadow-sm border-emerald-200 bg-emerald-50/30">
                 <CardContent className="p-5">
                   <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold mb-1">Invoiced to Date</p>
-                  <p className="text-2xl font-bold font-mono text-emerald-700">{fmt(totalActual)}</p>
+                  <p className="text-2xl font-bold font-mono text-emerald-700">{fmt(invoicedTotal)}</p>
                 </CardContent>
               </Card>
               <Card className={`shadow-sm ${remaining < 0 ? "border-rose-200 bg-rose-50/30" : "border-slate-200"}`}>
@@ -328,21 +305,17 @@ export default function InvoicePlanningPage() {
                   <p className={`text-2xl font-bold font-mono ${remaining < 0 ? "text-rose-600" : "text-slate-900"}`}>
                     {fmt(remaining)}
                   </p>
-                  {unlockedCount > 0 && (
-                    <p className="text-xs text-slate-400 mt-1">
-                      ÷ {unlockedCount} quarter{unlockedCount !== 1 ? "s" : ""} = {fmtDec(remaining / unlockedCount)}/qtr
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-400 mt-1">Funding minus quarters marked as invoicing time.</p>
                 </CardContent>
               </Card>
             </div>
 
-            {totalFunding > 0 && Math.abs(totalProposed - totalFunding) > 1 && !proposedInvoices.some((q) => q.isLocked) && (
+            {totalFunding > 0 && Math.abs(displayedTotal - totalFunding) > 1 && (
               <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
                 <AlertCircle className="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
                 <p className="text-sm text-amber-800">
-                  Proposed invoices total <strong>{fmt(totalProposed)}</strong> vs. total funding of{" "}
-                  <strong>{fmt(totalFunding)}</strong>. Update planned costs in the Plan tabs to align.
+                  Displayed costs total <strong>{fmt(displayedTotal)}</strong> vs. total funding of{" "}
+                  <strong>{fmt(totalFunding)}</strong>. Update the plan or actuals tabs to align.
                 </p>
               </div>
             )}

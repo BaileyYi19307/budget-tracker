@@ -2,6 +2,7 @@ import { Switch, Route } from "wouter";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PlanningProvider } from "@/contexts/planning-context";
+import { DesktopFileBar } from "@/components/desktop-file-bar";
 import PortfolioPage from "@/pages/portfolio";
 import CreateProjectPage from "@/pages/create-project";
 import ProjectDashboardPage from "@/pages/project-dashboard";
@@ -14,14 +15,17 @@ import TravelActualsPage from "@/pages/travel-actuals";
 import ShippingActualsPage from "@/pages/shipping-actuals";
 import LabourActualsPage from "@/pages/labour-actuals";
 import InvoicePlanningPage from "@/pages/invoice-planning";
+import InvoiceReportPage from "@/pages/invoice-report";
 import NotFound from "@/pages/not-found";
 
 function App() {
   return (
     <TooltipProvider>
       <PlanningProvider>
+        <DesktopFileBar />
         <Switch>
           <Route path="/" component={PortfolioPage} />
+          <Route path="/invoice-report" component={InvoiceReportPage} />
           <Route path="/projects/create" component={CreateProjectPage} />
           <Route path="/projects/:project_id/manage" component={ProjectDashboardPage} />
           <Route path="/projects/:project_id/labour-planning" component={LabourPlanningPage} />

@@ -6,22 +6,21 @@ import { Input } from "@/components/ui/input";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
 import { buildMonthList } from "@/lib/project-months";
+import { usePlanning } from "@/contexts/planning-context";
 
 let nextId = 6000;
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 
-interface ActualShippingItem {
-  id: number;
-  destination: string;
-  monthlyAmounts: Record<number, number | "">;
-}
-
 export default function ShippingActualsPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const [items, setItems] = useState<ActualShippingItem[]>([]);
+  const { shippingActualItems: items, setShippingActualItems: setItems, initializeForProject } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -53,7 +52,7 @@ export default function ShippingActualsPage() {
     setItems(items.filter((it) => it.id !== id));
   }
 
-  const itemTotal = (item: ActualShippingItem) =>
+  const itemTotal = (item: { monthlyAmounts: Record<number, number | ""> }) =>
     months.reduce((s, m) => s + (Number(item.monthlyAmounts[m]) || 0), 0);
 
   const monthlyTotal = (m: number) =>
@@ -82,7 +81,7 @@ export default function ShippingActualsPage() {
             <table className="text-sm border-collapse" style={{ minWidth: "100%" }}>
               <colgroup>
                 <col style={{ minWidth: "200px" }} />
-                {months.map((m) => <col key={m} style={{ width: "96px" }} />)}
+                {months.map((m) => <col key={m} style={{ width: "140px" }} />)}
                 <col style={{ width: "110px" }} />
                 <col style={{ width: "40px" }} />
               </colgroup>
@@ -121,12 +120,12 @@ export default function ShippingActualsPage() {
                         />
                       </td>
                       {months.map((m) => (
-                        <td key={m} className="px-1.5 py-2 bg-amber-50/20">
+                        <td key={m} className="px-2 py-2 bg-amber-50/20">
                           <Input
                             type="number" min="0"
                             value={item.monthlyAmounts[m] === undefined || item.monthlyAmounts[m] === "" ? "" : item.monthlyAmounts[m]}
                             onChange={(e) => updateMonthAmount(item.id, m, e.target.value)}
-                            className="h-8 text-center font-mono border-slate-200 text-sm w-full focus:border-amber-400"
+                            className="h-8 min-w-[8rem] px-2 text-right font-mono tabular-nums border-slate-200 text-sm w-full focus:border-amber-400"
                             placeholder="—"
                           />
                         </td>

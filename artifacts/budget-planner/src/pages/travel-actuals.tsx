@@ -4,26 +4,23 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProjectLayout } from "@/components/project-layout";
-import { Project } from "@/lib/types";
+import { Project, TravelItem } from "@/lib/types";
 import { buildMonthList } from "@/lib/project-months";
+import { usePlanning } from "@/contexts/planning-context";
 
 let nextId = 5000;
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 
-interface ActualTravelItem {
-  id: number;
-  destination: string;
-  travelers: string;
-  purpose: string;
-  monthlyAmounts: Record<number, number | "">;
-}
-
 export default function TravelActualsPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const [items, setItems] = useState<ActualTravelItem[]>([]);
+  const { travelActualItems: items, setTravelActualItems: setItems, initializeForProject } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -35,7 +32,7 @@ export default function TravelActualsPage() {
 
   const months = useMemo(() => buildMonthList(project), [project]);
 
-  function updateItem<K extends keyof ActualTravelItem>(id: number, key: K, value: ActualTravelItem[K]) {
+  function updateItem<K extends keyof TravelItem>(id: number, key: K, value: TravelItem[K]) {
     setItems(items.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
   }
 
@@ -55,7 +52,7 @@ export default function TravelActualsPage() {
     setItems(items.filter((it) => it.id !== id));
   }
 
-  const itemTotal = (item: ActualTravelItem) =>
+  const itemTotal = (item: TravelItem) =>
     months.reduce((s, m) => s + (Number(item.monthlyAmounts[m]) || 0), 0);
 
   const monthlyTotal = (m: number) =>
@@ -86,7 +83,7 @@ export default function TravelActualsPage() {
                 <col style={{ minWidth: "160px" }} />
                 <col style={{ minWidth: "120px" }} />
                 <col style={{ minWidth: "140px" }} />
-                {months.map((m) => <col key={m} style={{ width: "96px" }} />)}
+                {months.map((m) => <col key={m} style={{ width: "140px" }} />)}
                 <col style={{ width: "110px" }} />
                 <col style={{ width: "40px" }} />
               </colgroup>
@@ -143,12 +140,12 @@ export default function TravelActualsPage() {
                         />
                       </td>
                       {months.map((m) => (
-                        <td key={m} className="px-1.5 py-2 bg-amber-50/20">
+                        <td key={m} className="px-2 py-2 bg-amber-50/20">
                           <Input
                             type="number" min="0"
                             value={item.monthlyAmounts[m] === undefined || item.monthlyAmounts[m] === "" ? "" : item.monthlyAmounts[m]}
                             onChange={(e) => updateMonthAmount(item.id, m, e.target.value)}
-                            className="h-8 text-center font-mono border-slate-200 text-sm w-full focus:border-amber-400"
+                            className="h-8 min-w-[8rem] px-2 text-right font-mono tabular-nums border-slate-200 text-sm w-full focus:border-amber-400"
                             placeholder="—"
                           />
                         </td>

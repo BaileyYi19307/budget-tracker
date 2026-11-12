@@ -3,29 +3,24 @@ import { useParams } from "wouter";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
 import { buildMonthList } from "@/lib/project-months";
-
-let nextResearcherId = 7000;
+import { blankResearcher, usePlanning } from "@/contexts/planning-context";
 
 const fmt = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 
-interface ActualResearcherRow {
-  id: number;
-  name: string;
-  monthHours: number[];
-}
-
 export default function LabourActualsPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [project, setProject] = useState<Project | null>(null);
-  const [researcherRate, setResearcherRate] = useState(132);
-  const [rows, setRows] = useState<ActualResearcherRow[]>([]);
+  const { researcherRows, setResearcherRows, initializeForProject } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -39,32 +34,46 @@ export default function LabourActualsPage() {
   const projectDuration = months.length;
 
   function addRow() {
-    const id = nextResearcherId++;
-    setRows((prev) => [...prev, { id, name: "", monthHours: Array(projectDuration).fill(0) }]);
+    setResearcherRows((prev) => {
+      const span = Math.max(
+        projectDuration,
+        ...prev.map((row) => Math.max(row.monthHours.length, row.actualHours.length)),
+        1,
+      );
+      const id = Math.max(0, ...prev.map((row) => row.id)) + 1;
+      return [...prev, blankResearcher(id, span)];
+    });
   }
 
   function removeRow(id: number) {
-    setRows((prev) => prev.filter((r) => r.id !== id));
+    setResearcherRows((prev) => prev.filter((row) => row.id !== id));
   }
 
   function handleNameChange(id: number, name: string) {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, name } : r)));
+    setResearcherRows((prev) => prev.map((row) => (row.id === id ? { ...row, name } : row)));
   }
 
-  function handleCellChange(rowIndex: number, monthIndex: number, val: string) {
+  function handleRateChange(id: number, val: string) {
+    const rate = val === "" ? 0 : Math.max(0, Number(val));
+    setResearcherRows((prev) => prev.map((row) => (row.id === id ? { ...row, rate } : row)));
+  }
+
+  function handleCellChange(rowId: number, monthIndex: number, val: string) {
     const value = isNaN(parseFloat(val)) ? 0 : parseFloat(val);
-    setRows((prev) =>
-      prev.map((r, i) => {
-        if (i !== rowIndex) return r;
-        const h = [...r.monthHours];
-        h[monthIndex] = value;
-        return { ...r, monthHours: h };
+    setResearcherRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row;
+        const actualHours = row.actualHours.slice();
+        while (actualHours.length <= monthIndex) actualHours.push(0);
+        actualHours[monthIndex] = value;
+        return { ...row, actualHours };
       })
     );
   }
 
+  const rows = researcherRows;
   const monthlyTotals = months.map((_, mi) =>
-    rows.reduce((s, r) => s + (r.monthHours[mi] || 0) * researcherRate, 0)
+    rows.reduce((sum, row) => sum + (row.actualHours[mi] || 0) * (row.rate || 0), 0)
   );
   const grandTotal = monthlyTotals.reduce((s, v) => s + v, 0);
 
@@ -75,7 +84,7 @@ export default function LabourActualsPage() {
           <div>
             <h2 className="text-xl font-bold text-slate-900">Labour Actuals</h2>
             <p className="text-sm text-slate-500 mt-1">
-              Record actual researcher hours by month as they are logged.
+              These are the same researchers as Labour Planning. Name and rate are shared. Hours entered here replace the plan in invoice planning.
             </p>
           </div>
           <Button onClick={addRow} variant="outline" size="sm" className="gap-2 mt-1">
@@ -90,17 +99,6 @@ export default function LabourActualsPage() {
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-6">
-              <div className="space-y-1.5">
-                <Label htmlFor="actual-rate">Rate ($/hr)</Label>
-                <Input
-                  id="actual-rate"
-                  type="number"
-                  min="1"
-                  value={researcherRate || ""}
-                  onChange={(e) => setResearcherRate(Math.max(1, Number(e.target.value)))}
-                  className="font-mono w-32"
-                />
-              </div>
               <div className="bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-md text-sm">
                 <span className="text-slate-500">Project Duration: </span>
                 <span className="font-semibold font-mono">{projectDuration} months</span>
@@ -124,7 +122,7 @@ export default function LabourActualsPage() {
                   <TableHead className="w-[180px] font-semibold text-slate-700">Researcher</TableHead>
                   <TableHead className="w-[100px] text-right font-semibold text-slate-700">Rate</TableHead>
                   {months.map((_, i) => (
-                    <TableHead key={i} className="text-center font-semibold text-amber-700 min-w-[100px]">
+                    <TableHead key={i} className="text-center font-semibold text-amber-700 min-w-[7.5rem]">
                       Month {i + 1}
                     </TableHead>
                   ))}
@@ -141,9 +139,10 @@ export default function LabourActualsPage() {
                     </TableCell>
                   </TableRow>
                 )}
-                {rows.map((row, rowIndex) => {
-                  const totalHours = row.monthHours.reduce((s, h) => s + h, 0);
-                  const laborCost = totalHours * researcherRate;
+                {rows.map((row) => {
+                  const hoursForRow = Array.from({ length: projectDuration }, (_, i) => row.actualHours[i] || 0);
+                  const totalHours = hoursForRow.reduce((s, h) => s + h, 0);
+                  const laborCost = totalHours * (row.rate || 0);
                   return (
                     <TableRow key={row.id} className="hover:bg-amber-50/30 group">
                       <TableCell className="p-2">
@@ -154,17 +153,25 @@ export default function LabourActualsPage() {
                           className="h-8 border-slate-200 text-sm"
                         />
                       </TableCell>
-                      <TableCell className="text-right text-slate-500 font-mono">{fmt(researcherRate)}</TableCell>
-                      {row.monthHours.map((hours, mi) => (
+                      <TableCell className="p-2">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={row.rate || ""}
+                          onChange={(e) => handleRateChange(row.id, e.target.value)}
+                          className="h-8 min-w-[6.5rem] px-2 text-right font-mono tabular-nums"
+                        />
+                      </TableCell>
+                      {hoursForRow.map((hours, mi) => (
                         <TableCell key={mi} className="p-2">
                           <Input
                             type="number"
                             step="1"
                             min="0"
-                            className="h-8 text-center font-mono w-full min-w-[80px] focus:border-amber-400"
+                            className="h-8 min-w-[7rem] px-2 text-right font-mono tabular-nums w-full focus:border-amber-400"
                             value={hours === 0 ? "" : hours}
                             placeholder="0"
-                            onChange={(e) => handleCellChange(rowIndex, mi, String(Math.ceil(Number(e.target.value))))}
+                            onChange={(e) => handleCellChange(row.id, mi, String(Math.ceil(Number(e.target.value))))}
                           />
                         </TableCell>
                       ))}

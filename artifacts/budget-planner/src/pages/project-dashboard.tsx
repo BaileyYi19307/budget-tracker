@@ -6,13 +6,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ProjectLayout } from "@/components/project-layout";
 import { Project } from "@/lib/types";
 import { usePlanning } from "@/contexts/planning-context";
+import { buildMonthList } from "@/lib/project-months";
+import { resolvedMonthCost } from "@/lib/resolved-costs";
 
 const fmt = (val: number | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val ?? 0);
 
 function statusVariant(status: string): "default" | "secondary" | "outline" {
-  if (status === "Active") return "default";
-  if (status === "Completed") return "secondary";
+  if (status === "Project Deployment" || status === "Active") return "default";
+  if (status === "Project Completed" || status === "Completed") return "secondary";
   return "outline";
 }
 
@@ -20,7 +22,15 @@ export default function ProjectDashboardPage() {
   const { project_id } = useParams<{ project_id: string }>();
   const [, setLocation] = useLocation();
   const [project, setProject] = useState<Project | null>(null);
-  const { equipmentTotal, travelTotal, shippingTotal } = usePlanning();
+  const {
+    equipmentItems, travelItems, shippingItems,
+    equipmentActualItems, travelActualItems, shippingActualItems,
+    initializeForProject,
+  } = usePlanning();
+
+  useEffect(() => {
+    if (project_id) initializeForProject(project_id);
+  }, [project_id]);
 
   useEffect(() => {
     if (!project_id) return;
@@ -31,7 +41,12 @@ export default function ProjectDashboardPage() {
   }, [project_id]);
 
   const totalFunding = project?.total_funding ?? 0;
-  const incrementalSpend = equipmentTotal + travelTotal + shippingTotal;
+  const incrementalSpend = buildMonthList(project).reduce((sum, month) => {
+    return sum
+      + resolvedMonthCost(equipmentItems, equipmentActualItems, month).amount
+      + resolvedMonthCost(travelItems, travelActualItems, month).amount
+      + resolvedMonthCost(shippingItems, shippingActualItems, month).amount;
+  }, 0);
   const netFunding = totalFunding - incrementalSpend;
 
   const workflow = [
