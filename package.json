@@ -7,6 +7,7 @@
     "demo": "bash scripts/demo.sh",
     "desktop": "bash scripts/desktop.sh",
     "desktop:sample": "pnpm --filter @workspace/budget-desktop run make:sample",
+    "import:budgetplan": "node scripts/import-budgetplan.mjs",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"

@@ -13,6 +13,7 @@ const sqlWasmFallback = path.join(
   "dist",
   "sql-wasm.wasm"
 );
+const uiDist = path.resolve(__dirname, "..", "budget-planner", "dist", "public");
 
 module.exports = {
   packagerConfig: {
@@ -22,6 +23,7 @@ module.exports = {
     extraResource: [
       path.join(__dirname, "samples"),
       fs.existsSync(sqlWasm) ? path.dirname(sqlWasm) : path.dirname(sqlWasmFallback),
+      uiDist,
     ].filter((p) => fs.existsSync(p)),
     ignore: [
       /^\/out($|\/)/,

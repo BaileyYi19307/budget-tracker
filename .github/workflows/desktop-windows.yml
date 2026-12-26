@@ -1,10 +1,13 @@
-name: Build Windows Desktop Installer
+name: Build Windows Desktop App
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - windows-build
 
 jobs:
-  windows-installer:
+  windows-app:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,19 +22,15 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install
-
-      - name: Build UI
         shell: bash
-        run: PORT=5173 BASE_PATH=/ pnpm --filter @workspace/budget-planner run build
+        run: pnpm install --frozen-lockfile
 
-      - name: Make sample + Windows installer
-        run: pnpm --filter @workspace/budget-desktop run make:win
+      - name: Build Windows app
+        shell: bash
+        run: pnpm --filter @workspace/budget-desktop run package:win
 
-      - name: Upload installer artifact
+      - name: Upload Windows app
         uses: actions/upload-artifact@v4
         with:
-          name: budget-planner-windows-installer
-          path: |
-            artifacts/budget-desktop/out/make/**/*.exe
-            artifacts/budget-desktop/samples/Sample Project.budgetplan
+          name: budget-planner-windows
+          path: artifacts/budget-desktop/out/Budget Planner-win32-x64/**

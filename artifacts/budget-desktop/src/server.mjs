@@ -90,7 +90,7 @@ export function createDesktopServer(store, { staticDir = null, onChange = null }
 
   if (staticDir && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir));
-    app.get("*", (req, res, next) => {
+    app.get("/{*splat}", (req, res, next) => {
       if (req.path.startsWith("/api")) return next();
       res.sendFile(path.join(staticDir, "index.html"));
     });
@@ -100,5 +100,9 @@ export function createDesktopServer(store, { staticDir = null, onChange = null }
 }
 
 export function defaultStaticDir() {
+  const bundled = path.join(process.resourcesPath || "", "public");
+  if (process.resourcesPath && fs.existsSync(path.join(bundled, "index.html"))) {
+    return bundled;
+  }
   return path.resolve(__dirname, "../../budget-planner/dist/public");
 }

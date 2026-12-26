@@ -12,7 +12,9 @@
     "make:sample": "node ./scripts/make-sample.mjs",
     "make": "node ./scripts/make-sample.mjs && electron-forge make",
     "make:win": "node ./scripts/make-sample.mjs && electron-forge make --platform win32",
-    "package": "node ./scripts/make-sample.mjs && electron-forge package"
+    "package": "node ./scripts/make-sample.mjs && electron-forge package",
+    "package:mac": "node ./scripts/package-app.mjs darwin",
+    "package:win": "node ./scripts/package-app.mjs win32"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -24,6 +26,8 @@
     "@electron-forge/maker-squirrel": "^7.10.2",
     "@electron-forge/maker-zip": "^7.10.2",
     "@electron-forge/plugin-auto-unpack-natives": "^7.10.2",
-    "electron": "^37.2.0"
+    "@electron/packager": "18.4.4",
+    "electron": "^37.2.0",
+    "esbuild": "0.27.3"
   }
 }
