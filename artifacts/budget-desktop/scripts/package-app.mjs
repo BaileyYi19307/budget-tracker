@@ -37,7 +37,12 @@ const require = createRequire(import.meta.url);
 
 function run(cmd, args, opts = {}) {
   // pnpm is pnpm.cmd on Windows, so it needs a shell there.
-  const res = spawnSync(cmd, args, { stdio: "inherit", shell: isWindows, ...opts });
+  // Run Node directly because its executable path may contain spaces.
+  const res = spawnSync(cmd, args, {
+    stdio: "inherit",
+    shell: isWindows && cmd === "pnpm",
+    ...opts,
+  });
   if (res.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed`);
 }
 

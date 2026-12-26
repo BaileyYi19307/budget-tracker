@@ -34,3 +34,36 @@ jobs:
         with:
           name: budget-planner-windows
           path: artifacts/budget-desktop/out/Budget Planner-win32-x64/**
+          if-no-files-found: error
+
+      - name: Smoke test Windows app
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "artifacts/budget-desktop/out/Budget Planner-win32-x64/BudgetPlanner.exe").Path
+          $env:DESKTOP_API_PORT = "17832"
+          $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput "$env:TEMP/budget-out.log" -RedirectStandardError "$env:TEMP/budget-err.log"
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $health = Invoke-RestMethod "http://127.0.0.1:17832/api/healthz" -TimeoutSec 2
+                if ($health.mode -eq "desktop") { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw "Windows app did not start" }
+
+            $page = Invoke-WebRequest "http://127.0.0.1:17832/projects/1/manage" -UseBasicParsing
+            if ($page.Content -notmatch "<title>Research Budget Planner</title>") { throw "UI was not served" }
+
+            $body = @{ name = "Windows smoke test"; contracted_customer = "Test University" } | ConvertTo-Json
+            $project = Invoke-RestMethod "http://127.0.0.1:17832/api/projects" -Method Post -ContentType "application/json" -Body $body
+            $plan = '{"plan":{"researcherRows":[]}}'
+            Invoke-RestMethod "http://127.0.0.1:17832/api/projects/$($project.id)/plan" -Method Put -ContentType "application/json" -Body $plan | Out-Null
+            $saved = Invoke-RestMethod "http://127.0.0.1:17832/api/projects/$($project.id)/plan"
+            if ($null -eq $saved.plan) { throw "Plan was not saved" }
+            Write-Host "Windows app started and served the UI and API."
+          } finally {
+            Get-Content "$env:TEMP/budget-out.log", "$env:TEMP/budget-err.log" -ErrorAction SilentlyContinue
+            if (-not $proc.HasExited) { taskkill /PID $proc.Id /T /F | Out-Null }
+          }
